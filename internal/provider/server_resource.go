@@ -1,0 +1,214 @@
+package provider
+
+import (
+	"context"
+	"strconv"
+
+	"github.com/hashicorp/terraform-plugin-framework/path"
+	"github.com/hashicorp/terraform-plugin-framework/resource"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/booldefault"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/boolplanmodifier"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/listplanmodifier"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
+	"github.com/hashicorp/terraform-plugin-framework/types"
+)
+
+type serverResource struct{ client *Client }
+
+func NewServerResource() resource.Resource { return &serverResource{} }
+
+type serverModel struct {
+	ID           types.String  `tfsdk:"id"`
+	Name         types.String  `tfsdk:"name"`
+	Location     types.String  `tfsdk:"location"`
+	Image        types.String  `tfsdk:"image"`
+	ServerType   types.String  `tfsdk:"server_type"`
+	SSHKeys      types.List    `tfsdk:"ssh_keys"`
+	IPv4         types.Bool    `tfsdk:"ipv4"`
+	IPv6         types.Bool    `tfsdk:"ipv6"`
+	Password     types.String  `tfsdk:"password"`
+	Status       types.String  `tfsdk:"status"`
+	Region       types.String  `tfsdk:"region"`
+	VCPU         types.Int64   `tfsdk:"vcpu"`
+	RAMGb        types.Float64 `tfsdk:"ram_gb"`
+	DiskGb       types.Int64   `tfsdk:"disk_gb"`
+	IPv4Address  types.String  `tfsdk:"ipv4_address"`
+	IPv6Address  types.String  `tfsdk:"ipv6_address"`
+	MonthlyPrice types.Float64 `tfsdk:"monthly_price"`
+	RootPassword types.String  `tfsdk:"root_password"`
+}
+
+type serverAPI struct {
+	ID           string  `json:"id"`
+	Name         string  `json:"name"`
+	Status       string  `json:"status"`
+	Region       string  `json:"region"`
+	Image        string  `json:"image"`
+	VCPU         int64   `json:"vcpu"`
+	RAMGb        float64 `json:"ram_gb"`
+	DiskGb       int64   `json:"disk_gb"`
+	PrimaryIP    string  `json:"primary_ip"`
+	IPv6         string  `json:"ipv6"`
+	MonthlyPrice float64 `json:"monthly_price"`
+}
+
+type serverEnvelope struct {
+	Server serverAPI `json:"server"`
+}
+
+type serverCreateResp struct {
+	Servers       []serverAPI `json:"servers"`
+	RootPasswords []string    `json:"root_passwords"`
+}
+
+func (r *serverResource) Metadata(_ context.Context, req resource.MetadataRequest, resp *resource.MetadataResponse) {
+	resp.TypeName = req.ProviderTypeName + "_server"
+}
+
+func (r *serverResource) Schema(_ context.Context, _ resource.SchemaRequest, resp *resource.SchemaResponse) {
+	repStr := []planmodifier.String{stringplanmodifier.RequiresReplace()}
+	resp.Schema = schema.Schema{
+		Description: "Bulut sunucu. Çoğu alan değişince yeniden oluşturulur (create/delete).",
+		Attributes: map[string]schema.Attribute{
+			"id":          schema.StringAttribute{Computed: true, PlanModifiers: []planmodifier.String{stringplanmodifier.UseStateForUnknown()}},
+			"name":        schema.StringAttribute{Required: true, Description: "Sunucu adı (hostname).", PlanModifiers: repStr},
+			"location":    schema.StringAttribute{Required: true, Description: "Bölge adı/slug (GET /locations).", PlanModifiers: repStr},
+			"image":       schema.StringAttribute{Required: true, Description: "OS slug (ör. ubuntu-24.04).", PlanModifiers: repStr},
+			"server_type": schema.StringAttribute{Optional: true, Description: "Paket adı (ör. TRS-1).", PlanModifiers: repStr},
+			"ssh_keys": schema.ListAttribute{
+				ElementType:   types.StringType,
+				Optional:      true,
+				Description:   "SSH anahtar id’leri (tres_ssh_key.id).",
+				PlanModifiers: []planmodifier.List{listplanmodifier.RequiresReplace()},
+			},
+			"ipv4":         schema.BoolAttribute{Optional: true, Computed: true, Default: booldefault.StaticBool(true), PlanModifiers: []planmodifier.Bool{boolplanmodifier.RequiresReplace()}},
+			"ipv6":         schema.BoolAttribute{Optional: true, Computed: true, Default: booldefault.StaticBool(false), PlanModifiers: []planmodifier.Bool{boolplanmodifier.RequiresReplace()}},
+			"password":     schema.StringAttribute{Optional: true, Sensitive: true, Description: "root parolası (boşsa üretilir).", PlanModifiers: repStr},
+			"status":       schema.StringAttribute{Computed: true},
+			"region":       schema.StringAttribute{Computed: true},
+			"vcpu":         schema.Int64Attribute{Computed: true},
+			"ram_gb":       schema.Float64Attribute{Computed: true},
+			"disk_gb":      schema.Int64Attribute{Computed: true},
+			"ipv4_address": schema.StringAttribute{Computed: true},
+			"ipv6_address": schema.StringAttribute{Computed: true},
+			"monthly_price": schema.Float64Attribute{Computed: true},
+			"root_password": schema.StringAttribute{Computed: true, Sensitive: true, Description: "Yalnız oluşturmada döner (SSH anahtarı önerilir)."},
+		},
+	}
+}
+
+func (r *serverResource) Configure(_ context.Context, req resource.ConfigureRequest, _ *resource.ConfigureResponse) {
+	if req.ProviderData == nil {
+		return
+	}
+	r.client, _ = req.ProviderData.(*Client)
+}
+
+func (r *serverResource) Create(ctx context.Context, req resource.CreateRequest, resp *resource.CreateResponse) {
+	var plan serverModel
+	resp.Diagnostics.Append(req.Plan.Get(ctx, &plan)...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+
+	body := map[string]any{
+		"name":     plan.Name.ValueString(),
+		"location": plan.Location.ValueString(),
+		"image":    plan.Image.ValueString(),
+		"ipv4":     plan.IPv4.ValueBool(),
+		"ipv6":     plan.IPv6.ValueBool(),
+		"count":    1,
+	}
+	if !plan.ServerType.IsNull() {
+		body["server_type"] = plan.ServerType.ValueString()
+	}
+	if !plan.Password.IsNull() && plan.Password.ValueString() != "" {
+		body["password"] = plan.Password.ValueString()
+	}
+	if !plan.SSHKeys.IsNull() {
+		var strIDs []string
+		resp.Diagnostics.Append(plan.SSHKeys.ElementsAs(ctx, &strIDs, false)...)
+		ids := make([]int64, 0, len(strIDs))
+		for _, s := range strIDs {
+			if n, err := strconv.ParseInt(s, 10, 64); err == nil {
+				ids = append(ids, n)
+			}
+		}
+		body["ssh_keys"] = ids
+	}
+
+	var out serverCreateResp
+	if err := r.client.Post("/servers", body, &out); err != nil {
+		resp.Diagnostics.AddError("Sunucu oluşturulamadı", err.Error())
+		return
+	}
+	if len(out.Servers) == 0 {
+		resp.Diagnostics.AddError("Beklenmeyen yanıt", "API sunucu döndürmedi.")
+		return
+	}
+	r.apply(&plan, out.Servers[0])
+	if len(out.RootPasswords) > 0 {
+		plan.RootPassword = types.StringValue(out.RootPasswords[0])
+	} else {
+		plan.RootPassword = types.StringNull()
+	}
+	resp.Diagnostics.Append(resp.State.Set(ctx, plan)...)
+}
+
+func (r *serverResource) Read(ctx context.Context, req resource.ReadRequest, resp *resource.ReadResponse) {
+	var state serverModel
+	resp.Diagnostics.Append(req.State.Get(ctx, &state)...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+	var out serverEnvelope
+	if err := r.client.Get("/servers/"+state.ID.ValueString(), &out); err != nil {
+		resp.State.RemoveResource(ctx)
+		return
+	}
+	r.apply(&state, out.Server)
+	resp.Diagnostics.Append(resp.State.Set(ctx, state)...)
+}
+
+func (r *serverResource) Update(ctx context.Context, req resource.UpdateRequest, resp *resource.UpdateResponse) {
+	// Tüm girdiler RequiresReplace — Update yalnız computed drift için çağrılabilir; planı state'e yaz.
+	var plan serverModel
+	resp.Diagnostics.Append(req.Plan.Get(ctx, &plan)...)
+	resp.Diagnostics.Append(resp.State.Set(ctx, plan)...)
+}
+
+func (r *serverResource) Delete(ctx context.Context, req resource.DeleteRequest, resp *resource.DeleteResponse) {
+	var state serverModel
+	resp.Diagnostics.Append(req.State.Get(ctx, &state)...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+	if err := r.client.Delete("/servers/" + state.ID.ValueString()); err != nil {
+		resp.Diagnostics.AddError("Sunucu silinemedi", err.Error())
+	}
+}
+
+func (r *serverResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
+	resource.ImportStatePassthroughID(ctx, path.Root("id"), req, resp)
+}
+
+func (r *serverResource) apply(m *serverModel, api serverAPI) {
+	m.ID = types.StringValue(api.ID)
+	m.Name = types.StringValue(api.Name)
+	m.Status = types.StringValue(api.Status)
+	m.Region = types.StringValue(api.Region)
+	// image, location, server_type = kullanıcı girdisi (RequiresReplace) — API görünen-adıyla EZİLMEZ.
+	m.VCPU = types.Int64Value(api.VCPU)
+	m.RAMGb = types.Float64Value(api.RAMGb)
+	m.DiskGb = types.Int64Value(api.DiskGb)
+	m.IPv4Address = types.StringValue(api.PrimaryIP)
+	m.IPv6Address = types.StringValue(api.IPv6)
+	m.MonthlyPrice = types.Float64Value(api.MonthlyPrice)
+}
+
+var (
+	_ resource.Resource                = &serverResource{}
+	_ resource.ResourceWithImportState = &serverResource{}
+)

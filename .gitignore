@@ -1,0 +1,8 @@
+terraform-provider-tres
+*.exe
+dist/
+.terraform/
+.terraform.lock.hcl
+terraform.tfstate*
+*.log
+vendor/
