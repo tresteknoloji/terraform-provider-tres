@@ -16,6 +16,8 @@ Tres Cloud altyapısını Terraform ile yönetin. Tres REST API'sini (`/api/v1`,
 | resource | `tres_snapshot` | Sunucu anlık görüntüsü |
 | resource | `tres_network` | Özel ağ (VPC / VXLAN) |
 | resource | `tres_database` | Yönetilen veritabanı — MySQL / PostgreSQL / Valkey / MongoDB (create/resize/backup/firewall/delete) |
+| resource | `tres_bucket` | S3-uyumlu nesne depolama bucket'ı (ad/public/kota; `endpoint`+`region` döner) |
+| resource | `tres_object_storage_key` | S3 erişim anahtarı (`access_key`+`secret_key`+`endpoint`+`region`) |
 | data | `tres_server_type` | Paket adını id'ye çözer |
 
 Sonraki: blok depolama modeli eklendiğinde `tres_volume`.
@@ -76,12 +78,27 @@ Sonra `examples/` içinde `terraform plan` / `terraform apply`.
    ```
 
 ## Object Storage (S3-uyumlu)
-Bucket/access-key **yönetimi** Tres REST API'sindedir (`/api/v1/object-storage/*`). **Veri düzlemi** S3-uyumludur:
-bucket ve nesneleri standart **`aws` Terraform provider'ıyla** (S3 endpoint + access key) yönetin — bu provider'da
-ayrı `tres_bucket` kaynağı yoktur (S3 ekosistemi olgun ve yaygın).
+**Kontrol düzlemi** (bucket + erişim anahtarı) bu provider'da: `tres_bucket` ve `tres_object_storage_key`. Anahtar
+kaynağı `access_key` + `secret_key` + `endpoint` + `region` döndürür — bunları **veri düzlemi** için standart **`aws`
+provider'ına** verip nesne/policy/lifecycle işlemlerini yapın (S3 ekosistemi olgun; bunları yeniden yazmıyoruz):
+```hcl
+resource "tres_object_storage_key" "app" {}
+resource "tres_bucket" "assets" { name = "app-assets" }
+
+provider "aws" {
+  access_key                  = tres_object_storage_key.app.access_key
+  secret_key                  = tres_object_storage_key.app.secret_key
+  region                      = tres_object_storage_key.app.region
+  skip_credentials_validation = true
+  skip_requesting_account_id  = true
+  s3_use_path_style           = true
+  endpoints { s3 = tres_object_storage_key.app.endpoint }
+}
+```
 
 ## Notlar
 - Kimlik `uuid` (marka-güvenli; iç `netlen_id` sızmaz).
 - `tres_server.root_password` yalnız oluşturmada döner — SSH anahtarı önerilir.
 - `tres_database`: `plan_id` (GET `/api/v1/database-types`) motor+sürüm+compute'u belirler; değiştirmek **yeniden boyutlandırır** (aynı motor, veri korunur). `disk_gb` yalnız büyütülebilir. `password`/`uri` **hassas** (state'te şifreli tutun). Erişim varsayılan **kapalı** — bağlanmak için `allowed_ips`'e IP/CIDR ekleyin. `db_name`/`db_user` değişince yeniden oluşturulur (replace).
+- `tres_object_storage_key.secret_key` **yalnız oluşturmada** döner (hassas; içe aktarımda geri alınamaz). `tres_bucket` ayarları (`name`/`public`/`quota_gb`) oluşturmada sabittir (API güncelleme ucu yok → değişince replace); `force_destroy=true` olmadıkça dolu bucket silinmez (veri korunur).
 - API şeması: `https://tresteknoloji.com/api/v1/openapi.json` · Belgeler: `https://tresteknoloji.com/api`

@@ -67,6 +67,28 @@ resource "tres_database" "app" {
   ]
 }
 
+# --- Nesne depolama (S3-uyumlu) — kontrol düzlemi Tres provider'ıyla ---
+resource "tres_object_storage_key" "app" {
+  label = "app"
+}
+
+resource "tres_bucket" "assets" {
+  name     = "app-assets"
+  public   = false
+  quota_gb = 50
+}
+
+# Nesneleri/policy'leri standart aws provider'ıyla yönetin (veri düzlemi):
+#   provider "aws" {
+#     access_key                  = tres_object_storage_key.app.access_key
+#     secret_key                  = tres_object_storage_key.app.secret_key
+#     region                      = tres_object_storage_key.app.region
+#     skip_credentials_validation = true
+#     skip_requesting_account_id  = true
+#     s3_use_path_style           = true
+#     endpoints { s3 = tres_object_storage_key.app.endpoint }
+#   }
+
 output "server_ip" {
   value = tres_server.web.ipv4_address
 }
@@ -81,5 +103,14 @@ output "database_host" {
 
 output "database_uri" {
   value     = tres_database.app.uri
+  sensitive = true
+}
+
+output "s3_endpoint" {
+  value = tres_object_storage_key.app.endpoint
+}
+
+output "s3_secret_key" {
+  value     = tres_object_storage_key.app.secret_key
   sensitive = true
 }
