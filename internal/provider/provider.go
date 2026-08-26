@@ -85,6 +85,7 @@ func (p *tresProvider) Resources(_ context.Context) []func() resource.Resource {
 		NewFirewallResource,
 		NewSnapshotResource,
 		NewNetworkResource,
+		NewDatabaseResource,
 	}
 }
 

@@ -53,10 +53,33 @@ resource "tres_network" "internal" {
   cidr = "10.20.0.0/16"
 }
 
+resource "tres_database" "app" {
+  plan_id     = 1        # motor + sürüm + compute (GET /api/v1/database-types)
+  disk_gb     = 20       # kullanılabilir disk, GB (yalnız büyütülebilir)
+  label       = "app-db"
+  db_name     = "appdb"
+  auto_backup = true     # günlük otomatik yedek (GB-ay ücretli)
+
+  # Erişim varsayılan kapalı — bağlanacak kaynakları buraya ekleyin.
+  allowed_ips = [
+    "${tres_server.web.ipv4_address}/32",
+    "203.0.113.0/24",
+  ]
+}
+
 output "server_ip" {
   value = tres_server.web.ipv4_address
 }
 
 output "floating_ip" {
   value = tres_floating_ip.web.address
+}
+
+output "database_host" {
+  value = tres_database.app.host
+}
+
+output "database_uri" {
+  value     = tres_database.app.uri
+  sensitive = true
 }

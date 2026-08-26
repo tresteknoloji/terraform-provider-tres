@@ -15,6 +15,7 @@ Tres Cloud altyapısını Terraform ile yönetin. Tres REST API'sini (`/api/v1`,
 | resource | `tres_firewall` | Güvenlik duvarı grubu (iç içe `rule` blokları; create/update/delete) |
 | resource | `tres_snapshot` | Sunucu anlık görüntüsü |
 | resource | `tres_network` | Özel ağ (VPC / VXLAN) |
+| resource | `tres_database` | Yönetilen veritabanı — MySQL / PostgreSQL / Valkey / MongoDB (create/resize/backup/firewall/delete) |
 | data | `tres_server_type` | Paket adını id'ye çözer |
 
 Sonraki: blok depolama modeli eklendiğinde `tres_volume`.
@@ -82,4 +83,5 @@ ayrı `tres_bucket` kaynağı yoktur (S3 ekosistemi olgun ve yaygın).
 ## Notlar
 - Kimlik `uuid` (marka-güvenli; iç `netlen_id` sızmaz).
 - `tres_server.root_password` yalnız oluşturmada döner — SSH anahtarı önerilir.
+- `tres_database`: `plan_id` (GET `/api/v1/database-types`) motor+sürüm+compute'u belirler; değiştirmek **yeniden boyutlandırır** (aynı motor, veri korunur). `disk_gb` yalnız büyütülebilir. `password`/`uri` **hassas** (state'te şifreli tutun). Erişim varsayılan **kapalı** — bağlanmak için `allowed_ips`'e IP/CIDR ekleyin. `db_name`/`db_user` değişince yeniden oluşturulur (replace).
 - API şeması: `https://tresteknoloji.com/api/v1/openapi.json` · Belgeler: `https://tresteknoloji.com/api`
