@@ -53,8 +53,15 @@ resource "tres_network" "internal" {
   cidr = "10.20.0.0/16"
 }
 
+# Plan_id'yi motor + sürüm + boyuttan çöz (sihirli sayı yerine). version verilmezse en yenisi.
+data "tres_database_plan" "mysql" {
+  engine  = "mysql"
+  version = "8.4"        # opsiyonel — kaldırırsan en yeni sürüm seçilir
+  ram_gb  = 4            # boyut: 1, 4, 8
+}
+
 resource "tres_database" "app" {
-  plan_id     = 1        # motor + sürüm + compute (GET /api/v1/database-types)
+  plan_id     = data.tres_database_plan.mysql.id   # motor + sürüm + compute
   disk_gb     = 20       # kullanılabilir disk, GB (yalnız büyütülebilir)
   label       = "app-db"
   db_name     = "appdb"

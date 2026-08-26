@@ -94,5 +94,6 @@ func (p *tresProvider) Resources(_ context.Context) []func() resource.Resource {
 func (p *tresProvider) DataSources(_ context.Context) []func() datasource.DataSource {
 	return []func() datasource.DataSource{
 		NewServerTypeDataSource,
+		NewDatabasePlanDataSource,
 	}
 }

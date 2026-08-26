@@ -19,6 +19,7 @@ Tres Cloud altyapısını Terraform ile yönetin. Tres REST API'sini (`/api/v1`,
 | resource | `tres_bucket` | S3-uyumlu nesne depolama bucket'ı (ad/public/kota; `endpoint`+`region` döner) |
 | resource | `tres_object_storage_key` | S3 erişim anahtarı (`access_key`+`secret_key`+`endpoint`+`region`) |
 | data | `tres_server_type` | Paket adını id'ye çözer |
+| data | `tres_database_plan` | Motor + sürüm + boyutu (ram_gb) `plan_id`'ye çözer (`tres_database` için) |
 
 Sonraki: blok depolama modeli eklendiğinde `tres_volume`.
 
@@ -99,6 +100,6 @@ provider "aws" {
 ## Notlar
 - Kimlik `uuid` (marka-güvenli; iç `netlen_id` sızmaz).
 - `tres_server.root_password` yalnız oluşturmada döner — SSH anahtarı önerilir.
-- `tres_database`: `plan_id` (GET `/api/v1/database-types`) motor+sürüm+compute'u belirler; değiştirmek **yeniden boyutlandırır** (aynı motor, veri korunur). `disk_gb` yalnız büyütülebilir. `password`/`uri` **hassas** (state'te şifreli tutun). Erişim varsayılan **kapalı** — bağlanmak için `allowed_ips`'e IP/CIDR ekleyin. `db_name`/`db_user` değişince yeniden oluşturulur (replace).
+- `tres_database`: `plan_id` motor+sürüm+compute'u belirler — `data.tres_database_plan` (engine+version+ram_gb) ile çözebilir ya da GET `/api/v1/database-types`'tan bakabilirsin. Değiştirmek **yeniden boyutlandırır** (aynı motor **ve sürüm** olmalı; veri korunur — sürüm değişimi API'de reddedilir). `disk_gb` yalnız büyütülebilir. `password`/`uri` **hassas** (state'te şifreli tutun). Erişim varsayılan **kapalı** — bağlanmak için `allowed_ips`'e IP/CIDR ekleyin. `db_name`/`db_user` değişince yeniden oluşturulur (replace).
 - `tres_object_storage_key.secret_key` **yalnız oluşturmada** döner (hassas; içe aktarımda geri alınamaz). `tres_bucket` ayarları (`name`/`public`/`quota_gb`) oluşturmada sabittir (API güncelleme ucu yok → değişince replace); `force_destroy=true` olmadıkça dolu bucket silinmez (veri korunur).
 - API şeması: `https://tresteknoloji.com/api/v1/openapi.json` · Belgeler: `https://tresteknoloji.com/api`
