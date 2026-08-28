@@ -62,26 +62,26 @@ func (r *bucketResource) Metadata(_ context.Context, req resource.MetadataReques
 func (r *bucketResource) Schema(_ context.Context, _ resource.SchemaRequest, resp *resource.SchemaResponse) {
 	usfStr := []planmodifier.String{stringplanmodifier.UseStateForUnknown()}
 	resp.Schema = schema.Schema{
-		Description: "S3-uyumlu nesne depolama bucket'ı. Ad ve ayarlar oluşturmada sabittir (API güncelleme uçları yok → değişince yeniden oluşturulur). Nesneleri/policy'leri standart `aws` provider'ıyla, döndürülen `endpoint`+`region` ve bir `tres_object_storage_key` ile yönetin.",
+		MarkdownDescription: "An S3-compatible object storage bucket. The name and settings are fixed at creation (there are no update endpoints — changing them recreates the bucket). Manage objects and policies with the standard `aws` provider, using the returned `endpoint` + `region` and a `tres_object_storage_key`.",
 		Attributes: map[string]schema.Attribute{
 			"id":   schema.StringAttribute{Computed: true, PlanModifiers: usfStr},
-			"name": schema.StringAttribute{Required: true, Description: "Bucket adı (3-63; küçük harf/rakam/nokta/tire).", PlanModifiers: []planmodifier.String{stringplanmodifier.RequiresReplace()}},
+			"name": schema.StringAttribute{Required: true, MarkdownDescription: "Bucket name (3-63 characters; lowercase letters, digits, dots, hyphens).", PlanModifiers: []planmodifier.String{stringplanmodifier.RequiresReplace()}},
 			"public": schema.BoolAttribute{
 				Optional: true, Computed: true, Default: booldefault.StaticBool(false),
-				Description:   "Herkese açık okuma (varsayılan false).",
-				PlanModifiers: []planmodifier.Bool{boolplanmodifier.RequiresReplace()},
+				MarkdownDescription: "Public read access (defaults to `false`).",
+				PlanModifiers:       []planmodifier.Bool{boolplanmodifier.RequiresReplace()},
 			},
 			"quota_gb": schema.Int64Attribute{
-				Optional:      true,
-				Description:   "Boyut kotası (GB). Belirtilmezse sınırsız.",
-				PlanModifiers: []planmodifier.Int64{int64planmodifier.RequiresReplace()},
+				Optional:            true,
+				MarkdownDescription: "Size quota (GB). Unlimited if omitted.",
+				PlanModifiers:       []planmodifier.Int64{int64planmodifier.RequiresReplace()},
 			},
 			"force_destroy": schema.BoolAttribute{
 				Optional: true, Computed: true, Default: booldefault.StaticBool(false),
-				Description: "true ise bucket dolu olsa bile silinir (varsayılan false → dolu bucket silinmez, veri korunur).",
+				MarkdownDescription: "If `true`, the bucket is deleted even when it is not empty (defaults to `false` — a non-empty bucket is not deleted and data is preserved).",
 			},
-			"endpoint": schema.StringAttribute{Computed: true, Description: "S3 endpoint (aws provider için).", PlanModifiers: usfStr},
-			"region":   schema.StringAttribute{Computed: true, Description: "S3 bölgesi (aws provider için).", PlanModifiers: usfStr},
+			"endpoint": schema.StringAttribute{Computed: true, MarkdownDescription: "S3 endpoint (for the `aws` provider).", PlanModifiers: usfStr},
+			"region":   schema.StringAttribute{Computed: true, MarkdownDescription: "S3 region (for the `aws` provider).", PlanModifiers: usfStr},
 		},
 	}
 }

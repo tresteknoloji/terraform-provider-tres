@@ -48,14 +48,14 @@ func (r *objectStorageKeyResource) Metadata(_ context.Context, req resource.Meta
 func (r *objectStorageKeyResource) Schema(_ context.Context, _ resource.SchemaRequest, resp *resource.SchemaResponse) {
 	usfStr := []planmodifier.String{stringplanmodifier.UseStateForUnknown()}
 	resp.Schema = schema.Schema{
-		Description: "S3 erişim anahtarı. `access_key` + `secret_key` + `endpoint` + `region` ile standart `aws` provider'ını Tres nesne depolamaya bağlayın. secret_key yalnız oluşturmada döner (state'te şifreli tutun).",
+		MarkdownDescription: "An S3 access key. Use `access_key` + `secret_key` + `endpoint` + `region` to connect the standard `aws` provider to Tres object storage. The `secret_key` is only returned on creation (keep it encrypted in state).",
 		Attributes: map[string]schema.Attribute{
 			"id":         schema.StringAttribute{Computed: true, PlanModifiers: usfStr},
-			"label":      schema.StringAttribute{Optional: true, Description: "Anahtarı tanımlayan etiket (oluşturmada belirlenir)."},
-			"access_key": schema.StringAttribute{Computed: true, Description: "Erişim anahtarı (AWS_ACCESS_KEY_ID).", PlanModifiers: usfStr},
-			"secret_key": schema.StringAttribute{Computed: true, Sensitive: true, Description: "Gizli anahtar (AWS_SECRET_ACCESS_KEY) — yalnız oluşturmada döner.", PlanModifiers: usfStr},
-			"endpoint":   schema.StringAttribute{Computed: true, Description: "S3 endpoint (aws provider için).", PlanModifiers: usfStr},
-			"region":     schema.StringAttribute{Computed: true, Description: "S3 bölgesi (aws provider için).", PlanModifiers: usfStr},
+			"label":      schema.StringAttribute{Optional: true, MarkdownDescription: "Label identifying the key (set on creation)."},
+			"access_key": schema.StringAttribute{Computed: true, MarkdownDescription: "Access key (`AWS_ACCESS_KEY_ID`).", PlanModifiers: usfStr},
+			"secret_key": schema.StringAttribute{Computed: true, Sensitive: true, MarkdownDescription: "Secret key (`AWS_SECRET_ACCESS_KEY`) — only returned on creation.", PlanModifiers: usfStr},
+			"endpoint":   schema.StringAttribute{Computed: true, MarkdownDescription: "S3 endpoint (for the `aws` provider).", PlanModifiers: usfStr},
+			"region":     schema.StringAttribute{Computed: true, MarkdownDescription: "S3 region (for the `aws` provider).", PlanModifiers: usfStr},
 		},
 	}
 }

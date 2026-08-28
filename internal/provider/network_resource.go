@@ -40,11 +40,11 @@ func (r *networkResource) Metadata(_ context.Context, req resource.MetadataReque
 func (r *networkResource) Schema(_ context.Context, _ resource.SchemaRequest, resp *resource.SchemaResponse) {
 	repStr := []planmodifier.String{stringplanmodifier.RequiresReplace()}
 	resp.Schema = schema.Schema{
-		Description: "Özel ağ (VPC / VXLAN) — izole RFC1918 aralığı.",
+		MarkdownDescription: "Private network (VPC / VXLAN) — an isolated RFC1918 range.",
 		Attributes: map[string]schema.Attribute{
 			"id":     schema.StringAttribute{Computed: true, PlanModifiers: []planmodifier.String{stringplanmodifier.UseStateForUnknown()}},
 			"name":   schema.StringAttribute{Required: true, PlanModifiers: repStr},
-			"cidr":   schema.StringAttribute{Required: true, Description: "RFC1918 aralığı (ör. 10.20.0.0/16).", PlanModifiers: repStr},
+			"cidr":   schema.StringAttribute{Required: true, MarkdownDescription: "RFC1918 range (e.g. `10.20.0.0/16`).", PlanModifiers: repStr},
 			"status": schema.StringAttribute{Computed: true},
 		},
 	}

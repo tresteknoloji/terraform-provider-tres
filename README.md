@@ -1,39 +1,41 @@
 # Terraform Provider — Tres Cloud
 
-Tres Cloud altyapısını Terraform ile yönetin. Tres REST API'sini (`/api/v1`, Bearer token) sarar.
+Manage [Tres Cloud](https://tresteknoloji.com) infrastructure with Terraform. Wraps the Tres REST
+API (`/api/v1`, Bearer token).
 
-> **Durum: derlendi + canlı test edildi.** `go mod tidy && go build` temiz derlenir; dev_overrides ile
-> canlı Tres API'sine karşı **tam yaşam döngüsü** doğrulandı (`apply` → gerçek sunucu + IP + root parola,
-> `destroy` → siler). Terraform Registry yayını için aşağıya bakın.
+> **Status: built + live-tested.** `go mod tidy && go build` compiles clean; the **full lifecycle**
+> is verified against the live Tres API with dev_overrides (`apply` → real server + IP + root
+> password, `destroy` → deletes). See below for publishing to the Terraform Registry.
 
-## Kaynaklar / veri kaynakları
-| Tür | Ad | Açıklama |
+## Resources & data sources
+| Type | Name | Description |
 |---|---|---|
-| resource | `tres_server` | Bulut sunucu (create/read/delete; çoğu alan değişince replace) |
-| resource | `tres_ssh_key` | SSH anahtarı |
-| resource | `tres_floating_ip` | Taşınabilir IP (`server` ile bağla, `rdns` ile reverse DNS) |
-| resource | `tres_firewall` | Güvenlik duvarı grubu (iç içe `rule` blokları; create/update/delete) |
-| resource | `tres_snapshot` | Sunucu anlık görüntüsü |
-| resource | `tres_network` | Özel ağ (VPC / VXLAN) |
-| resource | `tres_database` | Yönetilen veritabanı — MySQL / PostgreSQL / Valkey / MongoDB (create/resize/backup/firewall/delete) |
-| resource | `tres_bucket` | S3-uyumlu nesne depolama bucket'ı (ad/public/kota; `endpoint`+`region` döner) |
-| resource | `tres_object_storage_key` | S3 erişim anahtarı (`access_key`+`secret_key`+`endpoint`+`region`) |
-| data | `tres_server_type` | Paket adını id'ye çözer |
-| data | `tres_database_plan` | Motor + sürüm + boyutu (ram_gb) `plan_id`'ye çözer (`tres_database` için) |
+| resource | `tres_server` | Cloud server. `name` + `server_type` update **in place** (rename / resize); other fields replace |
+| resource | `tres_ssh_key` | SSH key |
+| resource | `tres_floating_ip` | Portable IP (attach with `server`, reverse DNS via `rdns`) |
+| resource | `tres_firewall` | Firewall group (nested `rule` blocks; create/update/delete) |
+| resource | `tres_snapshot` | Server snapshot |
+| resource | `tres_network` | Private network (VPC / VXLAN) |
+| resource | `tres_database` | Managed database — MySQL / PostgreSQL / Valkey / MongoDB (create/resize/backup/firewall/delete) |
+| resource | `tres_bucket` | S3-compatible object-storage bucket (name/public/quota; returns `endpoint`+`region`) |
+| resource | `tres_object_storage_key` | S3 access key (`access_key`+`secret_key`+`endpoint`+`region`) |
+| data | `tres_server` · `tres_network` · `tres_firewall` · `tres_floating_ip` · `tres_ssh_key` · `tres_snapshot` · `tres_database` | Read an existing resource by ID (reference / pre-import inspection) |
+| data | `tres_server_type` | Resolve a plan name to its specs & price |
+| data | `tres_database_plan` | Resolve engine + version + size (`ram_gb`) to a `plan_id` (for `tres_database`) |
 
-Sonraki: blok depolama modeli eklendiğinde `tres_volume`.
+Next: `tres_volume` once the block-storage model lands.
 
-## Kimlik doğrulama
-Panel › **API & Terraform**'dan `tres_...` token üretin.
+## Authentication
+Generate a `tres_...` token in the panel under **API & Terraform**.
 ```hcl
 provider "tres" {
-  token = "tres_..."        # ya da: export TRES_TOKEN=tres_...
-  # endpoint = "https://tresteknoloji.com/api/v1"   # varsayılan
+  token = "tres_..."        # or: export TRES_TOKEN=tres_...
+  # endpoint = "https://tresteknoloji.com/api/v1"   # default
 }
 ```
 
-## Kullanım
-`examples/main.tf`'e bakın:
+## Usage
+See [`examples/main.tf`](examples/main.tf):
 ```hcl
 resource "tres_ssh_key" "default" {
   name       = "terraform"
@@ -42,46 +44,67 @@ resource "tres_ssh_key" "default" {
 
 resource "tres_server" "web" {
   name        = "web-01"
-  location    = "tr-ist-1"      # bölge adı/slug — id değil
+  location    = "tr-ist-1"      # region name/slug — not an id
   image       = "ubuntu-24.04"  # OS slug
-  server_type = "TRS-1"         # paket adı — id değil
+  server_type = "TRS-1"         # plan name — not an id
   ssh_keys    = [tres_ssh_key.default.id]
 }
 ```
 
-> **İsimle, id değil.** `location`, `image`, `server_type` hep okunur değer alır (name-not-id idiom); API isimden
-> çözer. Geçerli değerler: `GET /api/v1/locations · /images · /server-types`. `tres_server_type` data source'u
-> yalnız paketin özelliklerini/fiyatını okumak için kalır — sunucu oluşturmak için gerekmez.
+> **By name, not id.** `location`, `image`, and `server_type` always take a human-readable value —
+> the API resolves it. Valid values: `GET /api/v1/locations · /images ·
+> /server-types`. The `tres_server_type` data source exists only to read a plan's specs/price — you
+> do not need it to create a server.
 
-## Yerel derleme + deneme
+## In-place updates vs. replacement
+Most server attributes are immutable — changing them recreates the server. Two update **in place**,
+with no downtime:
+
+| Argument | Change behavior |
+|---|---|
+| `tres_server.name` | In place — renames the server |
+| `tres_server.server_type` | In place — resizes CPU/RAM (disk grows only) |
+| every other `tres_server` argument | Forces replacement |
+
+`terraform plan` always shows whether a change updates in place (`~`) or replaces (`-/+`).
+
+## Importing
+Every resource supports `terraform import`, and each has a matching data source so you can read an
+object's attributes first:
 ```bash
-go mod tidy          # bağımlılıkları çöz
-go build             # derle
-make install         # ~/.terraform.d/plugins altına dev sürümü kur
+terraform import tres_server.web <server-uuid>
 ```
-`~/.terraformrc` ile dev override (registry'siz deneme):
+
+## Local build & try-out
+```bash
+go mod tidy          # resolve dependencies
+go build             # compile
+make install         # install a dev build under ~/.terraform.d/plugins
+```
+Dev override in `~/.terraformrc` (try without the registry):
 ```hcl
 provider_installation {
   dev_overrides { "tresteknoloji/tres" = "/ABSOLUTE/PATH/terraform-provider-tres" }
   direct {}
 }
 ```
-Sonra `examples/` içinde `terraform plan` / `terraform apply`.
+Then `terraform plan` / `terraform apply` inside `examples/`.
 
-## Terraform Registry'ye yayın
-1. Bu dizini **`terraform-provider-tres`** adıyla GitHub'a it (`github.com/tresteknoloji/terraform-provider-tres`).
-2. GPG anahtarı üretip **public** kısmını Registry'ye, fingerprint'i GitHub secret'a (`GPG_FINGERPRINT`) ekle.
-3. `docs/` üret: `make docs` (tfplugindocs).
-4. Sürüm etiketle: `git tag v0.1.0 && git push --tags` → GitHub Action (goreleaser) imzalı release üretir.
-5. [registry.terraform.io](https://registry.terraform.io) › Publish › GitHub reposunu bağla. Sonra:
+## Publishing to the Terraform Registry
+1. Push this directory to GitHub as **`terraform-provider-tres`** (`github.com/tresteknoloji/terraform-provider-tres`).
+2. Generate a GPG key; add the **public** part to the Registry and the fingerprint to a GitHub secret (`GPG_FINGERPRINT`).
+3. Generate `docs/`: `make docs` (tfplugindocs).
+4. Tag a release: `git tag v0.1.0 && git push --tags` → the GitHub Action (goreleaser) builds a signed release.
+5. [registry.terraform.io](https://registry.terraform.io) › Publish › connect the GitHub repo. Then:
    ```hcl
    terraform { required_providers { tres = { source = "tresteknoloji/tres" } } }
    ```
 
-## Object Storage (S3-uyumlu)
-**Kontrol düzlemi** (bucket + erişim anahtarı) bu provider'da: `tres_bucket` ve `tres_object_storage_key`. Anahtar
-kaynağı `access_key` + `secret_key` + `endpoint` + `region` döndürür — bunları **veri düzlemi** için standart **`aws`
-provider'ına** verip nesne/policy/lifecycle işlemlerini yapın (S3 ekosistemi olgun; bunları yeniden yazmıyoruz):
+## Object Storage (S3-compatible)
+The **control plane** (bucket + access key) lives in this provider: `tres_bucket` and
+`tres_object_storage_key`. The key resource returns `access_key` + `secret_key` + `endpoint` +
+`region` — feed those to the standard **`aws` provider** for the **data plane** (objects, policies,
+lifecycle); the S3 ecosystem is mature, so we don't reimplement it:
 ```hcl
 resource "tres_object_storage_key" "app" {}
 resource "tres_bucket" "assets" { name = "app-assets" }
@@ -97,9 +120,16 @@ provider "aws" {
 }
 ```
 
-## Notlar
-- Kimlik `uuid` (marka-güvenli; iç `netlen_id` sızmaz).
-- `tres_server.root_password` yalnız oluşturmada döner — SSH anahtarı önerilir.
-- `tres_database`: `plan_id` motor+sürüm+compute'u belirler — `data.tres_database_plan` (engine+version+ram_gb) ile çözebilir ya da GET `/api/v1/database-types`'tan bakabilirsin. Değiştirmek **yeniden boyutlandırır** (aynı motor **ve sürüm** olmalı; veri korunur — sürüm değişimi API'de reddedilir). `disk_gb` yalnız büyütülebilir. `password`/`uri` **hassas** (state'te şifreli tutun). Erişim varsayılan **kapalı** — bağlanmak için `allowed_ips`'e IP/CIDR ekleyin. `db_name`/`db_user` değişince yeniden oluşturulur (replace).
-- `tres_object_storage_key.secret_key` **yalnız oluşturmada** döner (hassas; içe aktarımda geri alınamaz). `tres_bucket` ayarları (`name`/`public`/`quota_gb`) oluşturmada sabittir (API güncelleme ucu yok → değişince replace); `force_destroy=true` olmadıkça dolu bucket silinmez (veri korunur).
-- API şeması: `https://tresteknoloji.com/api/v1/openapi.json` · Belgeler: `https://tresteknoloji.com/api`
+## Notes
+- IDs are `uuid` (brand-safe; the internal id never leaks).
+- `tres_server.root_password` is only returned on creation — an SSH key is recommended.
+- `tres_database`: `plan_id` sets engine + version + compute — resolve it with
+  `data.tres_database_plan` (engine+version+ram_gb) or look it up via `GET /api/v1/database-types`.
+  Changing it **resizes** (the engine **and version** must stay the same; data is preserved — a
+  version change is rejected by the API). `disk_gb` grows only. `password`/`uri` are **sensitive**
+  (keep state encrypted). Access is **closed by default** — add IP/CIDR to `allowed_ips` to connect.
+  Changing `db_name`/`db_user` forces replacement.
+- `tres_object_storage_key.secret_key` is only returned **on creation** (sensitive; not recoverable
+  on import). `tres_bucket` settings (`name`/`public`/`quota_gb`) are fixed at creation (no API
+  update endpoint → a change replaces); a non-empty bucket is not deleted unless `force_destroy = true`.
+- API schema: `https://tresteknoloji.com/api/v1/openapi.json` · Docs: `https://tresteknoloji.com/api`

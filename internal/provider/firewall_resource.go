@@ -56,19 +56,19 @@ func (r *firewallResource) Metadata(_ context.Context, req resource.MetadataRequ
 
 func (r *firewallResource) Schema(_ context.Context, _ resource.SchemaRequest, resp *resource.SchemaResponse) {
 	resp.Schema = schema.Schema{
-		Description: "Güvenlik duvarı grubu (gelen trafik kural seti). Sunuculara `tres_server` üzerinden atanır.",
+		MarkdownDescription: "Firewall group (inbound traffic rule set). Assigned to servers via `tres_server`.",
 		Attributes: map[string]schema.Attribute{
 			"id":          schema.StringAttribute{Computed: true, PlanModifiers: []planmodifier.String{stringplanmodifier.UseStateForUnknown()}},
 			"name":        schema.StringAttribute{Required: true},
 			"description": schema.StringAttribute{Optional: true},
 			"rule": schema.ListNestedAttribute{
-				Optional:    true,
-				Description: "Gelen trafik kuralları.",
+				Optional:            true,
+				MarkdownDescription: "Inbound traffic rules.",
 				NestedObject: schema.NestedAttributeObject{
 					Attributes: map[string]schema.Attribute{
 						"action":   schema.StringAttribute{Optional: true, Computed: true, Default: stringdefault.StaticString("allow")},
 						"protocol": schema.StringAttribute{Optional: true, Computed: true, Default: stringdefault.StaticString("tcp")},
-						"port":     schema.StringAttribute{Optional: true, Description: "Tek port (80) veya aralık (1000-2000)."},
+						"port":     schema.StringAttribute{Optional: true, MarkdownDescription: "Single port (`80`) or a range (`1000-2000`)."},
 						"source":   schema.StringAttribute{Optional: true, Computed: true, Default: stringdefault.StaticString("0.0.0.0/0")},
 						"priority": schema.Int64Attribute{Optional: true, Computed: true},
 					},

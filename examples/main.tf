@@ -7,8 +7,8 @@ terraform {
 }
 
 provider "tres" {
-  # token = "tres_..."   # ya da TRES_TOKEN ortam değişkeni (panel › API & Terraform)
-  # endpoint = "https://tresteknoloji.com/api/v1"   # varsayılan
+  # token = "tres_..."   # or the TRES_TOKEN environment variable (panel > API & Terraform)
+  # endpoint = "https://tresteknoloji.com/api/v1"   # default
 }
 
 resource "tres_ssh_key" "default" {
@@ -18,9 +18,9 @@ resource "tres_ssh_key" "default" {
 
 resource "tres_server" "web" {
   name        = "web-01"
-  location    = "tr-ist-1"       # bölge adı/slug (GET /api/v1/locations)
-  image       = "ubuntu-24.04"   # OS slug (GET /api/v1/images)
-  server_type = "TRS-1"          # paket adı (GET /api/v1/server-types)
+  location    = "tr-ist-1"     # region name/slug (GET /api/v1/locations)
+  image       = "ubuntu-24.04" # OS slug (GET /api/v1/images)
+  server_type = "TRS-1"        # plan name (GET /api/v1/server-types)
   ssh_keys    = [tres_ssh_key.default.id]
   ipv4        = true
 }
@@ -53,28 +53,29 @@ resource "tres_network" "internal" {
   cidr = "10.20.0.0/16"
 }
 
-# Plan_id'yi motor + sürüm + boyuttan çöz (sihirli sayı yerine). version verilmezse en yenisi.
+# Resolve plan_id from engine + version + size (instead of a magic number).
+# If version is omitted, the newest is selected.
 data "tres_database_plan" "mysql" {
   engine  = "mysql"
-  version = "8.4"        # opsiyonel — kaldırırsan en yeni sürüm seçilir
-  ram_gb  = 4            # boyut: 1, 4, 8
+  version = "8.4" # optional — omit to select the newest version
+  ram_gb  = 4     # size: 1, 4, 8
 }
 
 resource "tres_database" "app" {
-  plan_id     = data.tres_database_plan.mysql.id   # motor + sürüm + compute
-  disk_gb     = 20       # kullanılabilir disk, GB (yalnız büyütülebilir)
+  plan_id     = data.tres_database_plan.mysql.id # engine + version + compute
+  disk_gb     = 20                               # usable disk, GB (grow-only)
   label       = "app-db"
   db_name     = "appdb"
-  auto_backup = true     # günlük otomatik yedek (GB-ay ücretli)
+  auto_backup = true # daily automatic backup (billed per GB-month)
 
-  # Erişim varsayılan kapalı — bağlanacak kaynakları buraya ekleyin.
+  # Access is closed by default — add the sources allowed to connect.
   allowed_ips = [
     "${tres_server.web.ipv4_address}/32",
     "203.0.113.0/24",
   ]
 }
 
-# --- Nesne depolama (S3-uyumlu) — kontrol düzlemi Tres provider'ıyla ---
+# --- Object storage (S3-compatible) — control plane via the Tres provider ---
 resource "tres_object_storage_key" "app" {
   label = "app"
 }
@@ -85,7 +86,7 @@ resource "tres_bucket" "assets" {
   quota_gb = 50
 }
 
-# Nesneleri/policy'leri standart aws provider'ıyla yönetin (veri düzlemi):
+# Manage objects/policies with the standard aws provider (data plane):
 #   provider "aws" {
 #     access_key                  = tres_object_storage_key.app.access_key
 #     secret_key                  = tres_object_storage_key.app.secret_key

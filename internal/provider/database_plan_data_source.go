@@ -51,17 +51,17 @@ func (d *databasePlanDataSource) Metadata(_ context.Context, req datasource.Meta
 
 func (d *databasePlanDataSource) Schema(_ context.Context, _ datasource.SchemaRequest, resp *datasource.SchemaResponse) {
 	resp.Schema = schema.Schema{
-		Description: "Yönetilen veritabanı planı — motor + sürüm + boyut (ram_gb) ile çözer, plan_id + spec döner (tres_database.plan_id için). Sürüm verilmezse en yenisi seçilir.",
+		MarkdownDescription: "A managed database plan — looked up by engine + version + size (`ram_gb`), returns `plan_id` and specs (for `tres_database.plan_id`). If no version is given, the newest is selected.",
 		Attributes: map[string]schema.Attribute{
-			"engine":             schema.StringAttribute{Required: true, Description: "mysql | postgres | valkey | mongodb"},
-			"version":            schema.StringAttribute{Optional: true, Computed: true, Description: "Motor sürümü (ör. \"8.4\"). Verilmezse en yeni sürüm seçilir; çözülen sürüm döner."},
-			"ram_gb":             schema.Float64Attribute{Required: true, Description: "Bellek (GB) — boyutu seçer (ör. 1, 4, 8)."},
-			"id":                 schema.Int64Attribute{Computed: true, Description: "plan_id — tres_database.plan_id değerine verin."},
-			"vcpu":               schema.Int64Attribute{Computed: true, Description: "vCPU çekirdek sayısı."},
-			"name":               schema.StringAttribute{Computed: true, Description: "Plan adı (ör. \"MySQL 8.4 — Standart\")."},
-			"base_monthly_price": schema.Float64Attribute{Computed: true, Description: "Aylık compute ücreti (disk hariç)."},
-			"currency":           schema.StringAttribute{Computed: true, Description: "Para birimi (ör. TRY, USD)."},
-			"min_disk_gb":        schema.Int64Attribute{Computed: true, Description: "En düşük disk (GB)."},
+			"engine":             schema.StringAttribute{Required: true, MarkdownDescription: "`mysql` | `postgres` | `valkey` | `mongodb`"},
+			"version":            schema.StringAttribute{Optional: true, Computed: true, MarkdownDescription: "Engine version (e.g. `8.4`). If omitted, the newest version is selected; the resolved version is returned."},
+			"ram_gb":             schema.Float64Attribute{Required: true, MarkdownDescription: "Memory (GB) — selects the size (e.g. `1`, `4`, `8`)."},
+			"id":                 schema.Int64Attribute{Computed: true, MarkdownDescription: "`plan_id` — assign to `tres_database.plan_id`."},
+			"vcpu":               schema.Int64Attribute{Computed: true, MarkdownDescription: "Number of vCPU cores."},
+			"name":               schema.StringAttribute{Computed: true, MarkdownDescription: "Plan name (e.g. `MySQL 8.4 — Standard`)."},
+			"base_monthly_price": schema.Float64Attribute{Computed: true, MarkdownDescription: "Monthly compute price (excluding disk)."},
+			"currency":           schema.StringAttribute{Computed: true, MarkdownDescription: "Currency (e.g. `TRY`, `USD`)."},
+			"min_disk_gb":        schema.Int64Attribute{Computed: true, MarkdownDescription: "Minimum disk (GB)."},
 		},
 	}
 }

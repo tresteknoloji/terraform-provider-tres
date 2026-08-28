@@ -40,19 +40,19 @@ func (r *sshKeyResource) Metadata(_ context.Context, req resource.MetadataReques
 
 func (r *sshKeyResource) Schema(_ context.Context, _ resource.SchemaRequest, resp *resource.SchemaResponse) {
 	resp.Schema = schema.Schema{
-		Description: "SSH anahtarı — sunuculara parola yerine anahtarla giriş.",
+		MarkdownDescription: "An SSH key — log in to servers with a key instead of a password.",
 		Attributes: map[string]schema.Attribute{
 			"id": schema.StringAttribute{
 				Computed:      true,
 				PlanModifiers: []planmodifier.String{stringplanmodifier.UseStateForUnknown()},
 			},
-			"name": schema.StringAttribute{Required: true, Description: "Anahtar adı."},
+			"name": schema.StringAttribute{Required: true, MarkdownDescription: "Key name."},
 			"public_key": schema.StringAttribute{
-				Required:      true,
-				Description:   "Açık SSH anahtarı (ssh-ed25519 / ssh-rsa …).",
-				PlanModifiers: []planmodifier.String{stringplanmodifier.RequiresReplace()},
+				Required:            true,
+				MarkdownDescription: "Public SSH key (`ssh-ed25519` / `ssh-rsa` …).",
+				PlanModifiers:       []planmodifier.String{stringplanmodifier.RequiresReplace()},
 			},
-			"fingerprint": schema.StringAttribute{Computed: true, Description: "SHA256 parmak izi."},
+			"fingerprint": schema.StringAttribute{Computed: true, MarkdownDescription: "SHA256 fingerprint."},
 		},
 	}
 }

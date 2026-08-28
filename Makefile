@@ -11,7 +11,7 @@ tidy:
 build:
 	go build -o $(BINARY)
 
-# Yerel geliştirme kurulumu — Terraform bu dizinden bulur (registry gerekmez).
+# Local dev install — Terraform finds the plugin here (no registry needed).
 install: build
 	mkdir -p $(PLUGIN_DIR)
 	cp $(BINARY) $(PLUGIN_DIR)/
@@ -19,6 +19,6 @@ install: build
 test:
 	go test ./...
 
-# tfplugindocs ile docs/ üretir (registry için).
+# Generate docs/ with tfplugindocs (for the registry). Version pinned for reproducibility.
 docs:
-	go run github.com/hashicorp/terraform-plugin-docs/cmd/tfplugindocs generate
+	go run github.com/hashicorp/terraform-plugin-docs/cmd/tfplugindocs@v0.25.0 generate

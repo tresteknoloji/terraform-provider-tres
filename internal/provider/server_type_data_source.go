@@ -41,9 +41,9 @@ func (d *serverTypeDataSource) Metadata(_ context.Context, req datasource.Metada
 
 func (d *serverTypeDataSource) Schema(_ context.Context, _ datasource.SchemaRequest, resp *datasource.SchemaResponse) {
 	resp.Schema = schema.Schema{
-		Description: "Sunucu paketi — ada göre çözer, id + spec döner (tres_server.server_type için).",
+		MarkdownDescription: "A server type (package) — looked up by name, returns the id and specs (for `tres_server.server_type`).",
 		Attributes: map[string]schema.Attribute{
-			"name":          schema.StringAttribute{Required: true, Description: "Paket adı (ör. TRS-1)."},
+			"name":          schema.StringAttribute{Required: true, MarkdownDescription: "Package name (e.g. `TRS-1`)."},
 			"id":            schema.Int64Attribute{Computed: true},
 			"vcpu":          schema.Int64Attribute{Computed: true},
 			"ram_gb":        schema.Float64Attribute{Computed: true},

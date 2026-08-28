@@ -46,12 +46,12 @@ func (r *floatingIPResource) Metadata(_ context.Context, req resource.MetadataRe
 
 func (r *floatingIPResource) Schema(_ context.Context, _ resource.SchemaRequest, resp *resource.SchemaResponse) {
 	resp.Schema = schema.Schema{
-		Description: "Taşınabilir (floating) IP. `server` (uuid) verilirse o sunucuya bağlanır; değişince yeniden bağlanır.",
+		MarkdownDescription: "A floating IP. If `server` (uuid) is set, it is attached to that server; changing it reattaches the IP.",
 		Attributes: map[string]schema.Attribute{
 			"id":            schema.StringAttribute{Computed: true, PlanModifiers: []planmodifier.String{stringplanmodifier.UseStateForUnknown()}},
-			"location":      schema.StringAttribute{Optional: true, Description: "Bölge adı/slug.", PlanModifiers: []planmodifier.String{stringplanmodifier.RequiresReplace()}},
-			"server":        schema.StringAttribute{Optional: true, Description: "Bağlanacak sunucu uuid’si."},
-			"rdns":          schema.StringAttribute{Optional: true, Computed: true, Description: "Reverse DNS (PTR) hostname."},
+			"location":      schema.StringAttribute{Optional: true, MarkdownDescription: "Region name/slug.", PlanModifiers: []planmodifier.String{stringplanmodifier.RequiresReplace()}},
+			"server":        schema.StringAttribute{Optional: true, MarkdownDescription: "UUID of the server to attach to."},
+			"rdns":          schema.StringAttribute{Optional: true, Computed: true, MarkdownDescription: "Reverse DNS (PTR) hostname."},
 			"address":       schema.StringAttribute{Computed: true},
 			"version":       schema.Int64Attribute{Computed: true},
 			"status":        schema.StringAttribute{Computed: true},

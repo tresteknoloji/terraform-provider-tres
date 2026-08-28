@@ -9,7 +9,7 @@ import (
 	"time"
 )
 
-// Client — Tres Cloud REST API (Bearer token). Clean REST idiom: kaynak-adlı zarf, hata zarfı.
+// Client — Tres Cloud REST API (Bearer token). Resource-named success envelope + error envelope.
 type Client struct {
 	Endpoint string
 	Token    string
@@ -77,7 +77,7 @@ func (c *Client) do(method, path string, body any, out any) error {
 	return nil
 }
 
-func (c *Client) Get(path string, out any) error     { return c.do(http.MethodGet, path, nil, out) }
+func (c *Client) Get(path string, out any) error      { return c.do(http.MethodGet, path, nil, out) }
 func (c *Client) Post(path string, in, out any) error { return c.do(http.MethodPost, path, in, out) }
 func (c *Client) Put(path string, in, out any) error  { return c.do(http.MethodPut, path, in, out) }
 func (c *Client) Delete(path string) error            { return c.do(http.MethodDelete, path, nil, nil) }

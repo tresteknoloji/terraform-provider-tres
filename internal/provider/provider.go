@@ -30,16 +30,16 @@ func (p *tresProvider) Metadata(_ context.Context, _ provider.MetadataRequest, r
 
 func (p *tresProvider) Schema(_ context.Context, _ provider.SchemaRequest, resp *provider.SchemaResponse) {
 	resp.Schema = schema.Schema{
-		Description: "Tres Cloud altyapısını Terraform ile yönetin.",
+		MarkdownDescription: "Manage Tres Cloud infrastructure with Terraform.",
 		Attributes: map[string]schema.Attribute{
 			"endpoint": schema.StringAttribute{
-				Optional:    true,
-				Description: "API adresi. Boşsa TRES_ENDPOINT, o da boşsa https://tresteknoloji.com/api/v1.",
+				Optional:            true,
+				MarkdownDescription: "API endpoint URL. Falls back to `TRES_ENDPOINT`, then to `https://tresteknoloji.com/api/v1`.",
 			},
 			"token": schema.StringAttribute{
-				Optional:    true,
-				Sensitive:   true,
-				Description: "API token (panel › API & Terraform). Boşsa TRES_TOKEN ortam değişkeni.",
+				Optional:            true,
+				Sensitive:           true,
+				MarkdownDescription: "API token (panel › API & Terraform). Falls back to the `TRES_TOKEN` environment variable.",
 			},
 		},
 	}
@@ -93,7 +93,16 @@ func (p *tresProvider) Resources(_ context.Context) []func() resource.Resource {
 
 func (p *tresProvider) DataSources(_ context.Context) []func() datasource.DataSource {
 	return []func() datasource.DataSource{
+		// Catalog lookups
 		NewServerTypeDataSource,
 		NewDatabasePlanDataSource,
+		// Read existing resources (reference / pre-import inspection)
+		NewServerDataSource,
+		NewNetworkDataSource,
+		NewFirewallDataSource,
+		NewFloatingIPDataSource,
+		NewSSHKeyDataSource,
+		NewSnapshotDataSource,
+		NewDatabaseDataSource,
 	}
 }

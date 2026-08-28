@@ -70,31 +70,31 @@ func (r *serverResource) Metadata(_ context.Context, req resource.MetadataReques
 func (r *serverResource) Schema(_ context.Context, _ resource.SchemaRequest, resp *resource.SchemaResponse) {
 	repStr := []planmodifier.String{stringplanmodifier.RequiresReplace()}
 	resp.Schema = schema.Schema{
-		Description: "Bulut sunucu. Çoğu alan değişince yeniden oluşturulur (create/delete).",
+		MarkdownDescription: "A **cloud server** (virtual machine). `name` and `server_type` are updated **in place** (rename / resize — the server is NOT destroyed); changing `location`, `image`, `ipv4`, `ipv6`, `ssh_keys` or `password` forces the server to be recreated (create/delete).",
 		Attributes: map[string]schema.Attribute{
-			"id":          schema.StringAttribute{Computed: true, PlanModifiers: []planmodifier.String{stringplanmodifier.UseStateForUnknown()}},
-			"name":        schema.StringAttribute{Required: true, Description: "Sunucu adı (hostname).", PlanModifiers: repStr},
-			"location":    schema.StringAttribute{Required: true, Description: "Bölge adı/slug (GET /locations).", PlanModifiers: repStr},
-			"image":       schema.StringAttribute{Required: true, Description: "OS slug (ör. ubuntu-24.04).", PlanModifiers: repStr},
-			"server_type": schema.StringAttribute{Optional: true, Description: "Paket adı (ör. TRS-1).", PlanModifiers: repStr},
+			"id":          schema.StringAttribute{Computed: true, MarkdownDescription: "Server ID (uuid).", PlanModifiers: []planmodifier.String{stringplanmodifier.UseStateForUnknown()}},
+			"name":        schema.StringAttribute{Required: true, MarkdownDescription: "Server name (hostname). **Mutable** — a change renames the server in place (no replacement)."},
+			"location":    schema.StringAttribute{Required: true, MarkdownDescription: "Region name/slug (GET `/locations`). Changing it **forces a new server**.", PlanModifiers: repStr},
+			"image":       schema.StringAttribute{Required: true, MarkdownDescription: "Operating-system slug (e.g. `ubuntu-24.04`, GET `/images`). Changing it **forces a new server**.", PlanModifiers: repStr},
+			"server_type": schema.StringAttribute{Optional: true, MarkdownDescription: "Plan name (e.g. `TRS-1`, GET `/server-types`). **Mutable** — a change **resizes** the server in place (disk grows only; a brief migration may occur)."},
 			"ssh_keys": schema.ListAttribute{
-				ElementType:   types.StringType,
-				Optional:      true,
-				Description:   "SSH anahtar id’leri (tres_ssh_key.id).",
-				PlanModifiers: []planmodifier.List{listplanmodifier.RequiresReplace()},
+				ElementType:         types.StringType,
+				Optional:            true,
+				MarkdownDescription: "SSH key IDs (use `tres_ssh_key.id`).",
+				PlanModifiers:       []planmodifier.List{listplanmodifier.RequiresReplace()},
 			},
-			"ipv4":         schema.BoolAttribute{Optional: true, Computed: true, Default: booldefault.StaticBool(true), PlanModifiers: []planmodifier.Bool{boolplanmodifier.RequiresReplace()}},
-			"ipv6":         schema.BoolAttribute{Optional: true, Computed: true, Default: booldefault.StaticBool(false), PlanModifiers: []planmodifier.Bool{boolplanmodifier.RequiresReplace()}},
-			"password":     schema.StringAttribute{Optional: true, Sensitive: true, Description: "root parolası (boşsa üretilir).", PlanModifiers: repStr},
-			"status":       schema.StringAttribute{Computed: true},
-			"region":       schema.StringAttribute{Computed: true},
-			"vcpu":         schema.Int64Attribute{Computed: true},
-			"ram_gb":       schema.Float64Attribute{Computed: true},
-			"disk_gb":      schema.Int64Attribute{Computed: true},
-			"ipv4_address": schema.StringAttribute{Computed: true},
-			"ipv6_address": schema.StringAttribute{Computed: true},
-			"monthly_price": schema.Float64Attribute{Computed: true},
-			"root_password": schema.StringAttribute{Computed: true, Sensitive: true, Description: "Yalnız oluşturmada döner (SSH anahtarı önerilir)."},
+			"ipv4":          schema.BoolAttribute{Optional: true, Computed: true, Default: booldefault.StaticBool(true), MarkdownDescription: "Attach a primary IPv4 address (default `true`). Changing it **forces a new server**.", PlanModifiers: []planmodifier.Bool{boolplanmodifier.RequiresReplace()}},
+			"ipv6":          schema.BoolAttribute{Optional: true, Computed: true, Default: booldefault.StaticBool(false), MarkdownDescription: "Attach an IPv6 address (default `false`). Changing it **forces a new server**.", PlanModifiers: []planmodifier.Bool{boolplanmodifier.RequiresReplace()}},
+			"password":      schema.StringAttribute{Optional: true, Sensitive: true, MarkdownDescription: "Root password (generated if empty).", PlanModifiers: repStr},
+			"status":        schema.StringAttribute{Computed: true, MarkdownDescription: "Current status (`running`, `provisioning`, …)."},
+			"region":        schema.StringAttribute{Computed: true, MarkdownDescription: "Region the server runs in."},
+			"vcpu":          schema.Int64Attribute{Computed: true, MarkdownDescription: "Number of vCPUs (from the plan)."},
+			"ram_gb":        schema.Float64Attribute{Computed: true, MarkdownDescription: "Memory in GB (from the plan)."},
+			"disk_gb":       schema.Int64Attribute{Computed: true, MarkdownDescription: "Disk size in GB (from the plan)."},
+			"ipv4_address":  schema.StringAttribute{Computed: true, MarkdownDescription: "Primary IPv4 address (empty if `ipv4 = false`)."},
+			"ipv6_address":  schema.StringAttribute{Computed: true, MarkdownDescription: "IPv6 address (empty if `ipv6 = false`)."},
+			"monthly_price": schema.Float64Attribute{Computed: true, MarkdownDescription: "Estimated monthly price."},
+			"root_password": schema.StringAttribute{Computed: true, Sensitive: true, MarkdownDescription: "Only returned on creation (an SSH key is recommended)."},
 		},
 	}
 }
@@ -173,9 +173,38 @@ func (r *serverResource) Read(ctx context.Context, req resource.ReadRequest, res
 }
 
 func (r *serverResource) Update(ctx context.Context, req resource.UpdateRequest, resp *resource.UpdateResponse) {
-	// Tüm girdiler RequiresReplace — Update yalnız computed drift için çağrılabilir; planı state'e yaz.
-	var plan serverModel
+	var plan, state serverModel
 	resp.Diagnostics.Append(req.Plan.Get(ctx, &plan)...)
+	resp.Diagnostics.Append(req.State.Get(ctx, &state)...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+	id := state.ID.ValueString()
+
+	// name → in-place yeniden adlandır (PUT /servers/{id}); sunucu silinmez.
+	if !plan.Name.Equal(state.Name) {
+		if err := r.client.Put("/servers/"+id, map[string]any{"name": plan.Name.ValueString()}, nil); err != nil {
+			resp.Diagnostics.AddError("Sunucu yeniden adlandırılamadı", err.Error())
+			return
+		}
+	}
+
+	// server_type → in-place boyutlandır (POST /servers/{id}/actions/resize); disk yalnız büyür.
+	if !plan.ServerType.Equal(state.ServerType) && !plan.ServerType.IsNull() && plan.ServerType.ValueString() != "" {
+		if err := r.client.Post("/servers/"+id+"/actions/resize", map[string]any{"server_type": plan.ServerType.ValueString()}, nil); err != nil {
+			resp.Diagnostics.AddError("Sunucu boyutlandırılamadı", err.Error())
+			return
+		}
+	}
+
+	// Güncel computed alanları (vcpu/ram/disk/status/monthly_price) API'den oku.
+	var out serverEnvelope
+	if err := r.client.Get("/servers/"+id, &out); err != nil {
+		resp.Diagnostics.AddError("Sunucu okunamadı", err.Error())
+		return
+	}
+	plan.RootPassword = state.RootPassword // create'te dönen değer korunur
+	r.apply(&plan, out.Server)
 	resp.Diagnostics.Append(resp.State.Set(ctx, plan)...)
 }
 
