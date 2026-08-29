@@ -19,11 +19,12 @@ API (`/api/v1`, Bearer token).
 | resource | `tres_database` | Managed database — MySQL / PostgreSQL / Valkey / MongoDB (create/resize/backup/firewall/delete) |
 | resource | `tres_bucket` | S3-compatible object-storage bucket (name/public/quota; returns `endpoint`+`region`) |
 | resource | `tres_object_storage_key` | S3 access key (`access_key`+`secret_key`+`endpoint`+`region`) |
-| data | `tres_server` · `tres_network` · `tres_firewall` · `tres_floating_ip` · `tres_ssh_key` · `tres_snapshot` · `tres_database` | Read an existing resource by ID (reference / pre-import inspection) |
+| resource | `tres_volume` | Block volume — independent disk (`size_gb` grows in place; attach via panel/API/MCP) |
+| data | `tres_server` · `tres_network` · `tres_firewall` · `tres_floating_ip` · `tres_ssh_key` · `tres_snapshot` · `tres_database` · `tres_volume` | Read an existing resource by ID (reference / pre-import inspection) |
 | data | `tres_server_type` | Resolve a plan name to its specs & price |
 | data | `tres_database_plan` | Resolve engine + version + size (`ram_gb`) to a `plan_id` (for `tres_database`) |
 
-Next: `tres_volume` once the block-storage model lands.
+Next: a `tres_volume_attachment` resource to manage volume-to-server attachment in Terraform (today, attach via the panel / API / MCP).
 
 ## Authentication
 Generate a `tres_...` token in the panel under **API & Terraform**.
