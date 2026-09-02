@@ -9,8 +9,10 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/booldefault"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/boolplanmodifier"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/int64default"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/listplanmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringdefault"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 )
@@ -38,6 +40,10 @@ type serverModel struct {
 	IPv6Address  types.String  `tfsdk:"ipv6_address"`
 	MonthlyPrice types.Float64 `tfsdk:"monthly_price"`
 	RootPassword types.String  `tfsdk:"root_password"`
+	// Otomatik yedek (config-otoriter — apply'da API'den senkronlanmaz; değişince backup-schedule çağrılır).
+	BackupAuto      types.Bool   `tfsdk:"backup_auto"`
+	BackupFrequency types.String `tfsdk:"backup_frequency"`
+	BackupRetention types.Int64  `tfsdk:"backup_retention"`
 }
 
 type serverAPI struct {
@@ -95,6 +101,18 @@ func (r *serverResource) Schema(_ context.Context, _ resource.SchemaRequest, res
 			"ipv6_address":  schema.StringAttribute{Computed: true, MarkdownDescription: "IPv6 address (empty if `ipv6 = false`)."},
 			"monthly_price": schema.Float64Attribute{Computed: true, MarkdownDescription: "Estimated monthly price."},
 			"root_password": schema.StringAttribute{Computed: true, Sensitive: true, MarkdownDescription: "Only returned on creation (an SSH key is recommended)."},
+			"backup_auto": schema.BoolAttribute{
+				Optional: true, Computed: true, Default: booldefault.StaticBool(false),
+				MarkdownDescription: "Enable automatic scheduled off-site backups (default `false`). Kept newest `backup_retention`; the first backup runs immediately.",
+			},
+			"backup_frequency": schema.StringAttribute{
+				Optional: true, Computed: true, Default: stringdefault.StaticString("daily"),
+				MarkdownDescription: "Automatic backup frequency: `daily` or `weekly` (default `daily`). Applies when `backup_auto = true`.",
+			},
+			"backup_retention": schema.Int64Attribute{
+				Optional: true, Computed: true, Default: int64default.StaticInt64(7),
+				MarkdownDescription: "How many automatic backups to keep — newest N, older pruned (default `7`). Applies when `backup_auto = true`.",
+			},
 		},
 	}
 }
@@ -154,6 +172,15 @@ func (r *serverResource) Create(ctx context.Context, req resource.CreateRequest,
 	} else {
 		plan.RootPassword = types.StringNull()
 	}
+
+	// Otomatik yedek isteniyorsa programı ayarla (create body'de değil, ayrı action).
+	if plan.BackupAuto.ValueBool() {
+		if err := r.applyBackupSchedule(out.Servers[0].ID, plan); err != nil {
+			resp.Diagnostics.AddError("Otomatik yedek ayarlanamadı", err.Error())
+			return
+		}
+	}
+
 	resp.Diagnostics.Append(resp.State.Set(ctx, plan)...)
 }
 
@@ -197,6 +224,14 @@ func (r *serverResource) Update(ctx context.Context, req resource.UpdateRequest,
 		}
 	}
 
+	// Otomatik yedek ayarı değiştiyse uygula (aç/kapa + sıklık + saklama).
+	if !plan.BackupAuto.Equal(state.BackupAuto) || !plan.BackupFrequency.Equal(state.BackupFrequency) || !plan.BackupRetention.Equal(state.BackupRetention) {
+		if err := r.applyBackupSchedule(id, plan); err != nil {
+			resp.Diagnostics.AddError("Otomatik yedek ayarlanamadı", err.Error())
+			return
+		}
+	}
+
 	// Güncel computed alanları (vcpu/ram/disk/status/monthly_price) API'den oku.
 	var out serverEnvelope
 	if err := r.client.Get("/servers/"+id, &out); err != nil {
@@ -235,6 +270,17 @@ func (r *serverResource) apply(m *serverModel, api serverAPI) {
 	m.IPv4Address = types.StringValue(api.PrimaryIP)
 	m.IPv6Address = types.StringValue(api.IPv6)
 	m.MonthlyPrice = types.Float64Value(api.MonthlyPrice)
+	// backup_* = config-otoriter (RequiresReplace değil, mutable) — apply EZMEZ; Create/Update action ile uygular.
+}
+
+// applyBackupSchedule — otomatik yedek programını ayarlar (POST /servers/{id}/actions/backup-schedule).
+func (r *serverResource) applyBackupSchedule(id string, m serverModel) error {
+	body := map[string]any{"backup_auto": m.BackupAuto.ValueBool()}
+	if m.BackupAuto.ValueBool() {
+		body["frequency"] = m.BackupFrequency.ValueString()
+		body["retention"] = m.BackupRetention.ValueInt64()
+	}
+	return r.client.Post("/servers/"+id+"/actions/backup-schedule", body, nil)
 }
 
 var (

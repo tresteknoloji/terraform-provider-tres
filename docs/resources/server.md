@@ -25,6 +25,11 @@ resource "tres_server" "web" {
   server_type = "TRS-1"        # plan name         (GET /api/v1/server-types)
   ssh_keys    = [tres_ssh_key.default.id]
   ipv4        = true
+
+  # Automatic off-site backups (optional): daily/weekly, keeping the newest N.
+  backup_auto      = true
+  backup_frequency = "daily"
+  backup_retention = 7
 }
 
 # `name` and `server_type` are updated in place (rename / resize) with no
@@ -46,6 +51,9 @@ output "web_ipv4" {
 
 ### Optional
 
+- `backup_auto` (Boolean) Enable automatic scheduled off-site backups (default `false`). Kept newest `backup_retention`; the first backup runs immediately.
+- `backup_frequency` (String) Automatic backup frequency: `daily` or `weekly` (default `daily`). Applies when `backup_auto = true`.
+- `backup_retention` (Number) How many automatic backups to keep — newest N, older pruned (default `7`). Applies when `backup_auto = true`.
 - `ipv4` (Boolean) Attach a primary IPv4 address (default `true`). Changing it **forces a new server**.
 - `ipv6` (Boolean) Attach an IPv6 address (default `false`). Changing it **forces a new server**.
 - `password` (String, Sensitive) Root password (generated if empty).

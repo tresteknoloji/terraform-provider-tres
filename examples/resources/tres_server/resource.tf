@@ -10,6 +10,11 @@ resource "tres_server" "web" {
   server_type = "TRS-1"        # plan name         (GET /api/v1/server-types)
   ssh_keys    = [tres_ssh_key.default.id]
   ipv4        = true
+
+  # Automatic off-site backups (optional): daily/weekly, keeping the newest N.
+  backup_auto      = true
+  backup_frequency = "daily"
+  backup_retention = 7
 }
 
 # `name` and `server_type` are updated in place (rename / resize) with no
