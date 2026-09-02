@@ -81,3 +81,29 @@ func (c *Client) Get(path string, out any) error      { return c.do(http.MethodG
 func (c *Client) Post(path string, in, out any) error { return c.do(http.MethodPost, path, in, out) }
 func (c *Client) Put(path string, in, out any) error  { return c.do(http.MethodPut, path, in, out) }
 func (c *Client) Delete(path string) error            { return c.do(http.MethodDelete, path, nil, nil) }
+
+// GetRaw — gövdeyi ham metin döndürür (JSON olmayan uçlar için, ör. kubeconfig application/yaml).
+func (c *Client) GetRaw(path string) (string, error) {
+	req, err := http.NewRequest(http.MethodGet, c.Endpoint+path, nil)
+	if err != nil {
+		return "", err
+	}
+	req.Header.Set("Authorization", "Bearer "+c.Token)
+
+	res, err := c.HTTP.Do(req)
+	if err != nil {
+		return "", err
+	}
+	defer res.Body.Close()
+
+	data, _ := io.ReadAll(res.Body)
+	if res.StatusCode >= 400 {
+		var ae apiError
+		_ = json.Unmarshal(data, &ae)
+		if ae.Error.Message != "" {
+			return "", fmt.Errorf("%s (%s, http %d)", ae.Error.Message, ae.Error.Code, res.StatusCode)
+		}
+		return "", fmt.Errorf("http %d", res.StatusCode)
+	}
+	return string(data), nil
+}

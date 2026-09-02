@@ -89,6 +89,7 @@ func (p *tresProvider) Resources(_ context.Context) []func() resource.Resource {
 		NewBucketResource,
 		NewObjectStorageKeyResource,
 		NewVolumeResource,
+		NewKubernetesResource,
 	}
 }
 
@@ -106,5 +107,6 @@ func (p *tresProvider) DataSources(_ context.Context) []func() datasource.DataSo
 		NewSnapshotDataSource,
 		NewDatabaseDataSource,
 		NewVolumeDataSource,
+		NewKubernetesDataSource,
 	}
 }
