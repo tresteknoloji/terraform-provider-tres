@@ -63,7 +63,7 @@ func (d *serverDataSource) Read(ctx context.Context, req datasource.ReadRequest,
 		return
 	}
 	var out serverEnvelope
-	if err := d.client.Get("/servers/"+cfg.ID.ValueString(), &out); err != nil {
+	if err := d.client.Get(ctx, "/servers/"+cfg.ID.ValueString(), &out); err != nil {
 		resp.Diagnostics.AddError("Server not found", err.Error())
 		return
 	}

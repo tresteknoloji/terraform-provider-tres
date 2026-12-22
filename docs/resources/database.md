@@ -58,7 +58,7 @@ output "database_uri" {
 - `db_user` (String) Application user. Changing it recreates the database.
 - `disk_gb` (Number) Usable disk (GB). Can only be increased; defaults to the plan minimum.
 - `label` (String) Display name (set on creation).
-- `project_id` (Number) Project ID (optional). Changing it recreates the database.
+- `project_id` (Number) Project ID (integer — see the `tres_project` data source to look one up by name or by the uuid shown in the panel). Defaults to the account's default project; the project actually used is always reported here. A resource cannot be moved between projects: changing a configured value forces a new resource.
 
 ### Read-Only
 

@@ -47,7 +47,7 @@ func (d *firewallDataSource) Read(ctx context.Context, req datasource.ReadReques
 		return
 	}
 	var out firewallEnvelope
-	if err := d.client.Get("/firewalls/"+cfg.ID.ValueString(), &out); err != nil {
+	if err := d.client.Get(ctx, "/firewalls/"+cfg.ID.ValueString(), &out); err != nil {
 		resp.Diagnostics.AddError("Firewall not found", err.Error())
 		return
 	}

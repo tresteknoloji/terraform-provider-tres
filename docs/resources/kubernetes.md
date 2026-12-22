@@ -68,7 +68,7 @@ output "kubeconfig" {
 - `max_nodes` (Number) Autoscale maximum worker nodes.
 - `min_nodes` (Number) Autoscale minimum worker nodes.
 - `name` (String) Cluster name. Changing it recreates the cluster.
-- `project_id` (Number) Project ID (optional). Changing it recreates the cluster.
+- `project_id` (Number) Project ID (integer — see the `tres_project` data source to look one up by name or by the uuid shown in the panel). Defaults to the account's default project; the project actually used is always reported here. A resource cannot be moved between projects: changing a configured value forces a new resource.
 - `version` (String) Kubernetes version (GET `/kubernetes-types` → versions), e.g. `1.35`. Defaults to the latest supported. Changing it recreates the cluster.
 - `worker_count` (Number) Number of worker nodes. Changed in place (scale up/down). If `autoscale_enabled`, add `lifecycle { ignore_changes = [worker_count] }` so the autoscaler can manage it.
 

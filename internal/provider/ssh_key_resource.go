@@ -71,7 +71,7 @@ func (r *sshKeyResource) Create(ctx context.Context, req resource.CreateRequest,
 		return
 	}
 	var out sshKeyEnvelope
-	if err := r.client.Post("/ssh-keys", map[string]any{
+	if err := r.client.Post(ctx, "/ssh-keys", map[string]any{
 		"name":       plan.Name.ValueString(),
 		"public_key": plan.PublicKey.ValueString(),
 	}, &out); err != nil {
@@ -89,8 +89,8 @@ func (r *sshKeyResource) Read(ctx context.Context, req resource.ReadRequest, res
 		return
 	}
 	var out sshKeyEnvelope
-	if err := r.client.Get("/ssh-keys/"+state.ID.ValueString(), &out); err != nil {
-		resp.State.RemoveResource(ctx) // 404 → state'ten düş (drift)
+	if err := r.client.Get(ctx, "/ssh-keys/"+state.ID.ValueString(), &out); err != nil {
+		handleReadError(ctx, resp, err, "SSH key")
 		return
 	}
 	r.apply(&state, out.SSHKey)
@@ -110,7 +110,7 @@ func (r *sshKeyResource) Delete(ctx context.Context, req resource.DeleteRequest,
 	if resp.Diagnostics.HasError() {
 		return
 	}
-	if err := r.client.Delete("/ssh-keys/" + state.ID.ValueString()); err != nil {
+	if err := ignoreNotFound(r.client.Delete(ctx, "/ssh-keys/"+state.ID.ValueString())); err != nil {
 		resp.Diagnostics.AddError("SSH anahtarı silinemedi", err.Error())
 	}
 }

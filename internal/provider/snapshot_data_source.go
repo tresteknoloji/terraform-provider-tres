@@ -51,7 +51,7 @@ func (d *snapshotDataSource) Read(ctx context.Context, req datasource.ReadReques
 		return
 	}
 	var out snapshotEnvelope
-	if err := d.client.Get("/snapshots/"+cfg.ID.ValueString(), &out); err != nil {
+	if err := d.client.Get(ctx, "/snapshots/"+cfg.ID.ValueString(), &out); err != nil {
 		resp.Diagnostics.AddError("Snapshot not found", err.Error())
 		return
 	}

@@ -41,7 +41,7 @@ func (r *snapshotResource) Metadata(_ context.Context, req resource.MetadataRequ
 }
 
 func (r *snapshotResource) Schema(_ context.Context, _ resource.SchemaRequest, resp *resource.SchemaResponse) {
-	repStr := []planmodifier.String{stringplanmodifier.RequiresReplace()}
+	repStr := []planmodifier.String{stringplanmodifier.UseStateForUnknown(), stringplanmodifier.RequiresReplace()}
 	resp.Schema = schema.Schema{
 		MarkdownDescription: "A server snapshot.",
 		Attributes: map[string]schema.Attribute{
@@ -73,7 +73,7 @@ func (r *snapshotResource) Create(ctx context.Context, req resource.CreateReques
 		body["label"] = plan.Label.ValueString()
 	}
 	var out snapshotEnvelope
-	if err := r.client.Post("/snapshots", body, &out); err != nil {
+	if err := r.client.Post(ctx, "/snapshots", body, &out); err != nil {
 		resp.Diagnostics.AddError("Snapshot alınamadı", err.Error())
 		return
 	}
@@ -88,8 +88,8 @@ func (r *snapshotResource) Read(ctx context.Context, req resource.ReadRequest, r
 		return
 	}
 	var out snapshotEnvelope
-	if err := r.client.Get("/snapshots/"+state.ID.ValueString(), &out); err != nil {
-		resp.State.RemoveResource(ctx)
+	if err := r.client.Get(ctx, "/snapshots/"+state.ID.ValueString(), &out); err != nil {
+		handleReadError(ctx, resp, err, "Snapshot")
 		return
 	}
 	r.apply(&state, out.Snapshot)
@@ -108,7 +108,7 @@ func (r *snapshotResource) Delete(ctx context.Context, req resource.DeleteReques
 	if resp.Diagnostics.HasError() {
 		return
 	}
-	if err := r.client.Delete("/snapshots/" + state.ID.ValueString()); err != nil {
+	if err := ignoreNotFound(r.client.Delete(ctx, "/snapshots/"+state.ID.ValueString())); err != nil {
 		resp.Diagnostics.AddError("Snapshot silinemedi", err.Error())
 	}
 }

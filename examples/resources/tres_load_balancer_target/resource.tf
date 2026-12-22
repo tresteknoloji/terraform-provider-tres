@@ -1,0 +1,14 @@
+# Your servers as backends — traffic goes to each server's primary IP.
+resource "tres_load_balancer_target" "web" {
+  count            = length(tres_server.web)
+  load_balancer_id = tres_load_balancer.web.id
+  server_id        = tres_server.web[count.index].id
+}
+
+# Any reachable address (IPv4 or IPv6), with its own port and weight.
+resource "tres_load_balancer_target" "standby" {
+  load_balancer_id = tres_load_balancer.web.id
+  ip               = "203.0.113.25"
+  port             = 8443
+  weight           = 2
+}

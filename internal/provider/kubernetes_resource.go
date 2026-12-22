@@ -67,6 +67,7 @@ type k8sClusterAPI struct {
 	Plan              string           `json:"plan"`
 	NodePools         []k8sNodePoolAPI `json:"node_pools"`
 	Created           string           `json:"created"`
+	ProjectID         *int64           `json:"project_id"`
 }
 
 type k8sEnvelope struct {
@@ -78,9 +79,14 @@ func (r *kubernetesResource) Metadata(_ context.Context, req resource.MetadataRe
 }
 
 func (r *kubernetesResource) Schema(_ context.Context, _ resource.SchemaRequest, resp *resource.SchemaResponse) {
-	replInt := []planmodifier.Int64{int64planmodifier.RequiresReplace()}
-	replStr := []planmodifier.String{stringplanmodifier.RequiresReplace(), stringplanmodifier.UseStateForUnknown()}
-	replBool := []planmodifier.Bool{boolplanmodifier.RequiresReplace(), boolplanmodifier.UseStateForUnknown()}
+	// plan_id / location / worker_* cannot be read back from the API → adopted from configuration
+	// right after an import instead of forcing a new cluster.
+	replInt := []planmodifier.Int64{replaceUnlessImportedInt64{}}
+	adoptStr := []planmodifier.String{replaceUnlessImportedString{}}
+	// UseStateForUnknown FIRST: an unconfigured name/version/ha must not read as "changed" (→ replace)
+	// when the worker pool is scaled.
+	replStr := []planmodifier.String{stringplanmodifier.UseStateForUnknown(), stringplanmodifier.RequiresReplace()}
+	replBool := []planmodifier.Bool{boolplanmodifier.UseStateForUnknown(), boolplanmodifier.RequiresReplace()}
 
 	resp.Schema = schema.Schema{
 		MarkdownDescription: "A managed Kubernetes cluster (RKE2, eBPF networking + Gateway API). The control plane is operated for you — a single control node is free; `ha = true` runs 3 control nodes (2 billed). Worker pools are custom-sized and billed pay-as-you-go. `worker_count` can be changed in place (scale); enable `autoscale_enabled` to let the pool scale automatically between `min_nodes` and `max_nodes` (then manage `worker_count` with `lifecycle { ignore_changes = [worker_count] }`).",
@@ -99,7 +105,7 @@ func (r *kubernetesResource) Schema(_ context.Context, _ resource.SchemaRequest,
 			"location": schema.StringAttribute{
 				Required:            true,
 				MarkdownDescription: "Region slug, e.g. `tr-ist-1` (GET `/locations`). Changing it recreates the cluster.",
-				PlanModifiers:       replStr,
+				PlanModifiers:       adoptStr,
 			},
 			"version": schema.StringAttribute{
 				Optional: true, Computed: true,
@@ -127,9 +133,9 @@ func (r *kubernetesResource) Schema(_ context.Context, _ resource.SchemaRequest,
 			"min_nodes": schema.Int64Attribute{Optional: true, Computed: true, MarkdownDescription: "Autoscale minimum worker nodes.", PlanModifiers: []planmodifier.Int64{int64planmodifier.UseStateForUnknown()}},
 			"max_nodes": schema.Int64Attribute{Optional: true, Computed: true, MarkdownDescription: "Autoscale maximum worker nodes.", PlanModifiers: []planmodifier.Int64{int64planmodifier.UseStateForUnknown()}},
 			"project_id": schema.Int64Attribute{
-				Optional:            true,
-				MarkdownDescription: "Project ID (optional). Changing it recreates the cluster.",
-				PlanModifiers:       replInt,
+				Optional: true, Computed: true,
+				MarkdownDescription: projectIDDescription,
+				PlanModifiers:       projectIDModifiers(),
 			},
 			"status":       schema.StringAttribute{Computed: true, MarkdownDescription: "Cluster status (e.g. `bootstrapping`, `active`)."},
 			"api_endpoint": schema.StringAttribute{Computed: true, MarkdownDescription: "Kubernetes API + application ingress IP.", PlanModifiers: []planmodifier.String{stringplanmodifier.UseStateForUnknown()}},
@@ -183,12 +189,12 @@ func (r *kubernetesResource) Create(ctx context.Context, req resource.CreateRequ
 	if !plan.MaxNodes.IsNull() && !plan.MaxNodes.IsUnknown() {
 		body["max_nodes"] = plan.MaxNodes.ValueInt64()
 	}
-	if !plan.ProjectID.IsNull() {
+	if known(plan.ProjectID) {
 		body["project_id"] = plan.ProjectID.ValueInt64()
 	}
 
 	var out k8sEnvelope
-	if err := r.client.Post("/kubernetes", body, &out); err != nil {
+	if err := r.client.Post(ctx, "/kubernetes", body, &out); err != nil {
 		resp.Diagnostics.AddError("Küme oluşturulamadı", err.Error())
 		return
 	}
@@ -205,14 +211,14 @@ func (r *kubernetesResource) Read(ctx context.Context, req resource.ReadRequest,
 		return
 	}
 	var out k8sEnvelope
-	if err := r.client.Get("/kubernetes/"+state.ID.ValueString(), &out); err != nil {
-		resp.State.RemoveResource(ctx)
+	if err := r.client.Get(ctx, "/kubernetes/"+state.ID.ValueString(), &out); err != nil {
+		handleReadError(ctx, resp, err, "Kubernetes cluster")
 		return
 	}
 	r.apply(&state, out.Cluster)
 
 	// kubeconfig hazırsa çek (best-effort; hazır değilse önceki değeri koru).
-	if kc, err := r.client.GetRaw("/kubernetes/" + state.ID.ValueString() + "/kubeconfig"); err == nil && kc != "" {
+	if kc, err := r.client.GetRaw(ctx, "/kubernetes/"+state.ID.ValueString()+"/kubeconfig"); err == nil && kc != "" {
 		state.Kubeconfig = types.StringValue(kc)
 	} else if state.Kubeconfig.IsNull() || state.Kubeconfig.IsUnknown() {
 		state.Kubeconfig = types.StringValue("")
@@ -234,7 +240,7 @@ func (r *kubernetesResource) Update(ctx context.Context, req resource.UpdateRequ
 	// Worker sayısı değiştiyse elle ölçekle.
 	if !plan.WorkerCount.IsNull() && !plan.WorkerCount.IsUnknown() && plan.WorkerCount.ValueInt64() != state.WorkerCount.ValueInt64() {
 		body := map[string]any{"node_count": plan.WorkerCount.ValueInt64()}
-		if err := r.client.Post("/kubernetes/"+id+"/node-pools/"+i64(poolID)+"/actions/scale", body, nil); err != nil {
+		if err := r.client.Post(ctx, "/kubernetes/"+id+"/node-pools/"+i64(poolID)+"/actions/scale", body, nil); err != nil {
 			resp.Diagnostics.AddError("Havuz ölçeklenemedi", err.Error())
 			return
 		}
@@ -249,7 +255,7 @@ func (r *kubernetesResource) Update(ctx context.Context, req resource.UpdateRequ
 		if !plan.MaxNodes.IsNull() && !plan.MaxNodes.IsUnknown() {
 			body["max_nodes"] = plan.MaxNodes.ValueInt64()
 		}
-		if err := r.client.Post("/kubernetes/"+id+"/node-pools/"+i64(poolID)+"/actions/autoscale", body, nil); err != nil {
+		if err := r.client.Post(ctx, "/kubernetes/"+id+"/node-pools/"+i64(poolID)+"/actions/autoscale", body, nil); err != nil {
 			resp.Diagnostics.AddError("Otomatik ölçekleme güncellenemedi", err.Error())
 			return
 		}
@@ -257,18 +263,19 @@ func (r *kubernetesResource) Update(ctx context.Context, req resource.UpdateRequ
 
 	// Güncel durumu tazele (computed alanlar bilinir olmalı).
 	var out k8sEnvelope
-	if err := r.client.Get("/kubernetes/"+id, &out); err != nil {
+	if err := r.client.Get(ctx, "/kubernetes/"+id, &out); err != nil {
 		resp.Diagnostics.AddError("Güncel durum okunamadı", err.Error())
 		return
 	}
 	r.apply(&plan, out.Cluster)
-	if kc, err := r.client.GetRaw("/kubernetes/" + id + "/kubeconfig"); err == nil && kc != "" {
+	if kc, err := r.client.GetRaw(ctx, "/kubernetes/"+id+"/kubeconfig"); err == nil && kc != "" {
 		plan.Kubeconfig = types.StringValue(kc)
 	} else {
 		plan.Kubeconfig = state.Kubeconfig
 	}
 
 	resp.Diagnostics.Append(resp.State.Set(ctx, plan)...)
+	resp.Diagnostics.Append(clearImported(ctx, resp.Private)...)
 }
 
 func (r *kubernetesResource) Delete(ctx context.Context, req resource.DeleteRequest, resp *resource.DeleteResponse) {
@@ -277,13 +284,13 @@ func (r *kubernetesResource) Delete(ctx context.Context, req resource.DeleteRequ
 	if resp.Diagnostics.HasError() {
 		return
 	}
-	if err := r.client.Delete("/kubernetes/" + state.ID.ValueString()); err != nil {
+	if err := ignoreNotFound(r.client.Delete(ctx, "/kubernetes/"+state.ID.ValueString())); err != nil {
 		resp.Diagnostics.AddError("Küme silinemedi", err.Error())
 	}
 }
 
 func (r *kubernetesResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
-	resource.ImportStatePassthroughID(ctx, path.Root("id"), req, resp)
+	importStateWithAdoption(ctx, req, resp, path.Root("id"))
 }
 
 // apply — API alanlarını modele işler. plan_id/location/worker_vcpu/worker_ram_mb/worker_disk_gb/project_id
@@ -298,6 +305,7 @@ func (r *kubernetesResource) apply(m *kubernetesModel, api k8sClusterAPI) {
 	m.APIEndpoint = types.StringValue(api.APIEndpoint)
 	m.Region = types.StringValue(api.Region)
 	m.Created = types.StringValue(api.Created)
+	setProjectID(&m.ProjectID, api.ProjectID)
 
 	if len(api.NodePools) > 0 {
 		p := api.NodePools[0]

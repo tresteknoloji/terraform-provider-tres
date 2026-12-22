@@ -33,9 +33,9 @@ type osBucketsResp struct {
 }
 
 // osBuckets — endpoint bilgisi + bucket listesini getirir (bağlantı bilgisi burada döner).
-func osBuckets(c *Client) (osBucketsResp, error) {
+func osBuckets(ctx context.Context, c *Client) (osBucketsResp, error) {
 	var out osBucketsResp
-	err := c.Get("/object-storage/buckets", &out)
+	err := c.Get(ctx, "/object-storage/buckets", &out)
 	return out, err
 }
 
@@ -105,14 +105,14 @@ func (r *bucketResource) Create(ctx context.Context, req resource.CreateRequest,
 		"public":      plan.Public.ValueBool(),
 		"quota_bytes": plan.QuotaGb.ValueInt64() * bytesPerGB, // 0 = sınırsız
 	}
-	if err := r.client.Post("/object-storage/buckets", body, nil); err != nil {
+	if err := r.client.Post(ctx, "/object-storage/buckets", body, nil); err != nil {
 		resp.Diagnostics.AddError("Bucket oluşturulamadı", err.Error())
 		return
 	}
 
 	// Bucket oluştu — endpoint okunamasa bile state'e YAZ (orphan olmasın); endpoint sonraki okumada dolar.
 	plan.ID = types.StringValue(plan.Name.ValueString())
-	if out, err := osBuckets(r.client); err != nil {
+	if out, err := osBuckets(ctx, r.client); err != nil {
 		resp.Diagnostics.AddWarning("Bağlantı bilgisi okunamadı", "endpoint/region boş bırakıldı: "+err.Error())
 		plan.Endpoint = types.StringValue("")
 		plan.Region = types.StringValue("")
@@ -129,7 +129,7 @@ func (r *bucketResource) Read(ctx context.Context, req resource.ReadRequest, res
 	if resp.Diagnostics.HasError() {
 		return
 	}
-	out, err := osBuckets(r.client)
+	out, err := osBuckets(ctx, r.client)
 	if err != nil {
 		resp.Diagnostics.AddError("Bucket'lar okunamadı", err.Error())
 		return
@@ -168,7 +168,7 @@ func (r *bucketResource) Delete(ctx context.Context, req resource.DeleteRequest,
 	if state.ForceDestroy.ValueBool() {
 		path += "?force=true"
 	}
-	if err := r.client.Delete(path); err != nil {
+	if err := ignoreNotFound(r.client.Delete(ctx, path)); err != nil {
 		resp.Diagnostics.AddError("Bucket silinemedi", err.Error())
 	}
 }

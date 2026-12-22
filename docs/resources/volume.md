@@ -3,12 +3,12 @@
 page_title: "tres_volume Resource - terraform-provider-tres"
 subcategory: ""
 description: |-
-  A block volume — an independent disk that lives on its own, separate from any server, and keeps its data. size_gb grows in place; every other argument forces a new volume. Attaching a volume to a server is done in the panel, REST API, or MCP (a tres_volume_attachment resource is planned) — this resource manages the volume's lifecycle.
+  A block volume — an independent disk that lives on its own, separate from any server, and keeps its data. size_gb grows in place; every other argument forces a new volume. Attach it to a server with tres_volume_attachment — this resource manages the volume's lifecycle.
 ---
 
 # tres_volume (Resource)
 
-A **block volume** — an independent disk that lives on its own, separate from any server, and keeps its data. `size_gb` grows **in place**; every other argument forces a new volume. Attaching a volume to a server is done in the panel, REST API, or MCP (a `tres_volume_attachment` resource is planned) — this resource manages the volume's lifecycle.
+A **block volume** — an independent disk that lives on its own, separate from any server, and keeps its data. `size_gb` grows **in place**; every other argument forces a new volume. Attach it to a server with `tres_volume_attachment` — this resource manages the volume's lifecycle.
 
 ## Example Usage
 
@@ -20,7 +20,7 @@ resource "tres_volume" "data" {
 }
 
 # size_gb grows in place; every other argument forces a new volume.
-# Attach the volume to a server from the panel, REST API, or MCP.
+# Attach the volume to a server with tres_volume_attachment.
 
 output "volume_status" {
   value = tres_volume.data.status
@@ -38,11 +38,11 @@ output "volume_status" {
 ### Optional
 
 - `name` (String) Display name (generated if empty). There is no in-place rename — a change **forces a new volume**.
-- `project_id` (Number) Project id. Changing it **forces a new volume**.
+- `project_id` (Number) Project ID (integer — see the `tres_project` data source to look one up by name or by the uuid shown in the panel). Defaults to the account's default project; the project actually used is always reported here. A resource cannot be moved between projects: changing a configured value forces a new resource.
 
 ### Read-Only
 
-- `attached_to` (String) Uuid of the server this volume is attached to (empty when free). Manage attachment via the panel / API / MCP.
+- `attached_to` (String) Uuid of the server this volume is attached to (empty when free). Manage the attachment with `tres_volume_attachment`.
 - `currency` (String) Currency.
 - `device` (String) Guest device path while attached (e.g. `/dev/vdb`).
 - `id` (String) Volume ID (uuid).

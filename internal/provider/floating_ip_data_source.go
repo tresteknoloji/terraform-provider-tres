@@ -55,7 +55,7 @@ func (d *floatingIPDataSource) Read(ctx context.Context, req datasource.ReadRequ
 		return
 	}
 	var out floatingIPEnvelope
-	if err := d.client.Get("/floating-ips/"+cfg.ID.ValueString(), &out); err != nil {
+	if err := d.client.Get(ctx, "/floating-ips/"+cfg.ID.ValueString(), &out); err != nil {
 		resp.Diagnostics.AddError("Floating IP not found", err.Error())
 		return
 	}

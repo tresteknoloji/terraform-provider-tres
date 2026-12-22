@@ -10,21 +10,29 @@ API (`/api/v1`, Bearer token).
 ## Resources & data sources
 | Type | Name | Description |
 |---|---|---|
-| resource | `tres_server` | Cloud server. `name` + `server_type` update **in place** (rename / resize); other fields replace |
+| resource | `tres_server` | Cloud server — a plan (`server_type`) or a custom size (`vcpu` + `ram_gb` + `disk_gb`). Name and size update **in place**; other fields replace |
+| resource | `tres_volume` | Block volume — independent disk (`size_gb` grows in place) |
+| resource | `tres_volume_attachment` | Attaches a volume to a server (hot-plug; detach on destroy) |
+| resource | `tres_load_balancer` | Managed load balancer (IPv4 + IPv6, flat monthly price) |
+| resource | `tres_load_balancer_listener` | Listener — `tcp` / `http` / `https` port of a load balancer |
+| resource | `tres_load_balancer_target` | Target — one of your servers or an IP address |
+| resource | `tres_load_balancer_certificate` | TLS certificate for `https` listeners |
 | resource | `tres_ssh_key` | SSH key |
 | resource | `tres_floating_ip` | Portable IP (attach with `server`, reverse DNS via `rdns`) |
-| resource | `tres_firewall` | Firewall group (nested `rule` blocks; create/update/delete) |
+| resource | `tres_firewall` | Firewall group (`rule` list; create/update/delete) |
 | resource | `tres_snapshot` | Server snapshot |
 | resource | `tres_network` | Private network (VPC / VXLAN) |
 | resource | `tres_database` | Managed database — MySQL / PostgreSQL / Valkey / MongoDB (create/resize/backup/firewall/delete) |
+| resource | `tres_kubernetes` | Managed Kubernetes cluster (scale / autoscale in place, kubeconfig output) |
 | resource | `tres_bucket` | S3-compatible object-storage bucket (name/public/quota; returns `endpoint`+`region`) |
 | resource | `tres_object_storage_key` | S3 access key (`access_key`+`secret_key`+`endpoint`+`region`) |
-| resource | `tres_volume` | Block volume — independent disk (`size_gb` grows in place; attach via panel/API/MCP) |
-| data | `tres_server` · `tres_network` · `tres_firewall` · `tres_floating_ip` · `tres_ssh_key` · `tres_snapshot` · `tres_database` · `tres_volume` | Read an existing resource by ID (reference / pre-import inspection) |
-| data | `tres_server_type` | Resolve a plan name to its specs & price |
+| data | `tres_server` · `tres_volume` · `tres_load_balancer` · `tres_network` · `tres_firewall` · `tres_floating_ip` · `tres_ssh_key` · `tres_snapshot` · `tres_database` · `tres_kubernetes` | Read an existing resource by ID (reference / pre-import inspection) |
+| data | `tres_project` | Look a project up by name, uuid, id or `default = true` (for `project_id`) |
+| data | `tres_server_type` · `tres_load_balancer_type` | Resolve a plan name to its specs & price |
 | data | `tres_database_plan` | Resolve engine + version + size (`ram_gb`) to a `plan_id` (for `tres_database`) |
 
-Next: a `tres_volume_attachment` resource to manage volume-to-server attachment in Terraform (today, attach via the panel / API / MCP).
+Servers, volumes, networks, load balancers, databases and Kubernetes clusters take an optional
+`project_id`; without it the account's default project is used.
 
 ## Authentication
 Generate a `tres_...` token in the panel under **API & Terraform**.
@@ -58,23 +66,33 @@ resource "tres_server" "web" {
 > do not need it to create a server.
 
 ## In-place updates vs. replacement
-Most server attributes are immutable — changing them recreates the server. Two update **in place**,
-with no downtime:
-
 | Argument | Change behavior |
 |---|---|
 | `tres_server.name` | In place — renames the server |
-| `tres_server.server_type` | In place — resizes CPU/RAM (disk grows only) |
+| `tres_server.server_type` or `vcpu` / `ram_gb` / `disk_gb` | In place — resizes (the disk only grows; a smaller disk fails at plan time) |
 | every other `tres_server` argument | Forces replacement |
+| `tres_volume.size_gb` | In place — grows only |
+| `tres_load_balancer` and its listeners / targets / certificates | No in-place updates — a change replaces the object |
+| a configured `project_id` | Forces replacement (resources cannot move between projects) |
 
 `terraform plan` always shows whether a change updates in place (`~`) or replaces (`-/+`).
 
 ## Importing
-Every resource supports `terraform import`, and each has a matching data source so you can read an
-object's attributes first:
+Every resource supports `terraform import` (or an `import` block); most have a matching data source so
+you can read an object's attributes first. Arguments the API does not return (image slug, password,
+SSH keys, certificate PEMs) are adopted from the configuration on the next apply — no replacement:
 ```bash
 terraform import tres_server.web <server-uuid>
+terraform import tres_load_balancer_listener.https <load-balancer-uuid>/<listener-id>
+terraform import tres_volume_attachment.data <volume-uuid>/<server-uuid>
 ```
+
+## Tests
+```bash
+go test ./...        # unit tests + resource tests against an in-memory fake of the API
+```
+The resource tests (terraform-plugin-testing) need only a `terraform` binary on `PATH` — no account,
+token or network access.
 
 ## Local build & try-out
 ```bash
@@ -124,6 +142,14 @@ provider "aws" {
 ## Notes
 - IDs are `uuid` (brand-safe; the internal id never leaks).
 - `tres_server.root_password` is only returned on creation — an SSH key is recommended.
+- `tres_firewall`: traffic that matches no rule is **allowed** — end the `rule` list with
+  `{ action = "deny", protocol = "any", source = "0.0.0.0/0", priority = 9999 }` to let through only
+  what you allow. Assign groups to servers in the panel.
+- `tres_load_balancer`: listeners, targets and certificates are separate resources; the load balancer
+  is created without the default listener. A certificate in use by an `https` listener cannot be
+  deleted — Terraform removes the listener first.
+- Rate limits: HTTP 429 is retried after `Retry-After`. A server suspended by Tres is readable, but
+  changes are refused with `server_suspended` (contact support).
 - `tres_database`: `plan_id` sets engine + version + compute — resolve it with
   `data.tres_database_plan` (engine+version+ram_gb) or look it up via `GET /api/v1/database-types`.
   Changing it **resizes** (the engine **and version** must stay the same; data is preserved — a

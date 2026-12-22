@@ -63,7 +63,7 @@ func (d *databaseDataSource) Read(ctx context.Context, req datasource.ReadReques
 		return
 	}
 	var out databaseEnvelope
-	if err := d.client.Get("/databases/"+cfg.ID.ValueString(), &out); err != nil {
+	if err := d.client.Get(ctx, "/databases/"+cfg.ID.ValueString(), &out); err != nil {
 		resp.Diagnostics.AddError("Database not found", err.Error())
 		return
 	}

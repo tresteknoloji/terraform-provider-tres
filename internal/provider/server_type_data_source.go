@@ -67,7 +67,7 @@ func (d *serverTypeDataSource) Read(ctx context.Context, req datasource.ReadRequ
 		return
 	}
 	var out serverTypesResp
-	if err := d.client.Get("/server-types", &out); err != nil {
+	if err := d.client.Get(ctx, "/server-types", &out); err != nil {
 		resp.Diagnostics.AddError("server-types çekilemedi", err.Error())
 		return
 	}

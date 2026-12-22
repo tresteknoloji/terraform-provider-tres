@@ -65,7 +65,7 @@ func (d *kubernetesDataSource) Read(ctx context.Context, req datasource.ReadRequ
 		return
 	}
 	var out k8sEnvelope
-	if err := d.client.Get("/kubernetes/"+cfg.ID.ValueString(), &out); err != nil {
+	if err := d.client.Get(ctx, "/kubernetes/"+cfg.ID.ValueString(), &out); err != nil {
 		resp.Diagnostics.AddError("Cluster not found", err.Error())
 		return
 	}

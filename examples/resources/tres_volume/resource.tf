@@ -5,7 +5,7 @@ resource "tres_volume" "data" {
 }
 
 # size_gb grows in place; every other argument forces a new volume.
-# Attach the volume to a server from the panel, REST API, or MCP.
+# Attach the volume to a server with tres_volume_attachment.
 
 output "volume_status" {
   value = tres_volume.data.status

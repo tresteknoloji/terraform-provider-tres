@@ -55,6 +55,8 @@ type databaseAPI struct {
 	Currency     string           `json:"currency"`
 	AutoBackup   bool             `json:"auto_backup"`
 	Created      string           `json:"created"`
+	ProjectID    *int64           `json:"project_id"`
+	PlanID       *int64           `json:"plan_id"`     // newer API versions
 	Connection   *dbConnAPI       `json:"connection"`  // show'da iç içe; create'te üst düzey
 	AllowedIPs   []dbAllowedIPAPI `json:"allowed_ips"` // yalnız show
 }
@@ -87,7 +89,8 @@ func (r *databaseResource) Metadata(_ context.Context, req resource.MetadataRequ
 }
 
 func (r *databaseResource) Schema(_ context.Context, _ resource.SchemaRequest, resp *resource.SchemaResponse) {
-	repStr := []planmodifier.String{stringplanmodifier.RequiresReplace(), stringplanmodifier.UseStateForUnknown()}
+	// UseStateForUnknown FIRST: an unconfigured computed value must not read as "changed" (→ replace) on an unrelated update.
+	repStr := []planmodifier.String{stringplanmodifier.UseStateForUnknown(), stringplanmodifier.RequiresReplace()}
 	resp.Schema = schema.Schema{
 		MarkdownDescription: "A managed database (DBaaS): MySQL, PostgreSQL, Valkey, or MongoDB. The engine and version are determined by `plan_id` (GET `/database-types`). Access is closed by default — use `allowed_ips` to connect.",
 		Attributes: map[string]schema.Attribute{
@@ -106,9 +109,9 @@ func (r *databaseResource) Schema(_ context.Context, _ resource.SchemaRequest, r
 			"db_name": schema.StringAttribute{Optional: true, Computed: true, MarkdownDescription: "Database name (letters, digits, underscores). Changing it recreates the database.", PlanModifiers: repStr},
 			"db_user": schema.StringAttribute{Optional: true, Computed: true, MarkdownDescription: "Application user. Changing it recreates the database.", PlanModifiers: repStr},
 			"project_id": schema.Int64Attribute{
-				Optional:            true,
-				MarkdownDescription: "Project ID (optional). Changing it recreates the database.",
-				PlanModifiers:       []planmodifier.Int64{int64planmodifier.RequiresReplace()},
+				Optional: true, Computed: true,
+				MarkdownDescription: projectIDDescription,
+				PlanModifiers:       projectIDModifiers(),
 			},
 			"auto_backup": schema.BoolAttribute{
 				Optional:            true,
@@ -166,12 +169,12 @@ func (r *databaseResource) Create(ctx context.Context, req resource.CreateReques
 	if !plan.DBUser.IsNull() && !plan.DBUser.IsUnknown() {
 		body["db_user"] = plan.DBUser.ValueString()
 	}
-	if !plan.ProjectID.IsNull() {
+	if known(plan.ProjectID) {
 		body["project_id"] = plan.ProjectID.ValueInt64()
 	}
 
 	var out databaseCreateResp
-	if err := r.client.Post("/databases", body, &out); err != nil {
+	if err := r.client.Post(ctx, "/databases", body, &out); err != nil {
 		resp.Diagnostics.AddError("Veritabanı oluşturulamadı", err.Error())
 		return
 	}
@@ -184,7 +187,7 @@ func (r *databaseResource) Create(ctx context.Context, req resource.CreateReques
 	// Erişim varsayılan kapalı — istenen IP'leri ekle.
 	wantIPs := dbStringSet(ctx, plan.AllowedIPs)
 	for _, ip := range wantIPs {
-		if err := r.client.Post("/databases/"+out.Database.ID+"/actions/allow-ip", map[string]any{"ip": ip}, nil); err != nil {
+		if err := r.client.Post(ctx, "/databases/"+out.Database.ID+"/actions/allow-ip", map[string]any{"ip": ip}, nil); err != nil {
 			resp.Diagnostics.AddError("IP izni eklenemedi", err.Error())
 			return
 		}
@@ -195,7 +198,7 @@ func (r *databaseResource) Create(ctx context.Context, req resource.CreateReques
 
 	// Otomatik yedek istendiyse aç.
 	if plan.AutoBackup.ValueBool() {
-		if err := r.client.Post("/databases/"+out.Database.ID+"/actions/auto-backup", map[string]any{"enabled": true}, nil); err != nil {
+		if err := r.client.Post(ctx, "/databases/"+out.Database.ID+"/actions/auto-backup", map[string]any{"enabled": true}, nil); err != nil {
 			resp.Diagnostics.AddError("Otomatik yedek açılamadı", err.Error())
 			return
 		}
@@ -212,8 +215,8 @@ func (r *databaseResource) Read(ctx context.Context, req resource.ReadRequest, r
 		return
 	}
 	var out databaseEnvelope
-	if err := r.client.Get("/databases/"+state.ID.ValueString()+"?password=true", &out); err != nil {
-		resp.State.RemoveResource(ctx)
+	if err := r.client.Get(ctx, "/databases/"+state.ID.ValueString()+"?password=true", &out); err != nil {
+		handleReadError(ctx, resp, err, "Database")
 		return
 	}
 	r.apply(&state, out.Database, out.Database.Connection)
@@ -238,13 +241,15 @@ func (r *databaseResource) Update(ctx context.Context, req resource.UpdateReques
 	}
 	id := state.ID.ValueString()
 
-	// Boyut (plan ve/veya disk) değiştiyse yeniden boyutlandır.
-	if plan.PlanID.ValueInt64() != state.PlanID.ValueInt64() || plan.DiskGb.ValueInt64() != state.DiskGb.ValueInt64() {
+	// Boyut (plan ve/veya disk) değiştiyse yeniden boyutlandır. İçe aktarmadan sonra state'te plan_id yoksa
+	// (API bildirmiyorsa) yapılandırmadaki plan BENİMSENİR — yalnız disk farkı yeniden boyutlandırır.
+	planChanged := !state.PlanID.IsNull() && plan.PlanID.ValueInt64() != state.PlanID.ValueInt64()
+	if planChanged || (known(plan.DiskGb) && plan.DiskGb.ValueInt64() != state.DiskGb.ValueInt64()) {
 		body := map[string]any{"plan_id": plan.PlanID.ValueInt64()}
 		if !plan.DiskGb.IsNull() && !plan.DiskGb.IsUnknown() {
 			body["disk_gb"] = plan.DiskGb.ValueInt64()
 		}
-		if err := r.client.Post("/databases/"+id+"/actions/resize", body, nil); err != nil {
+		if err := r.client.Post(ctx, "/databases/"+id+"/actions/resize", body, nil); err != nil {
 			resp.Diagnostics.AddError("Boyut değiştirilemedi", err.Error())
 			return
 		}
@@ -252,7 +257,7 @@ func (r *databaseResource) Update(ctx context.Context, req resource.UpdateReques
 
 	// Otomatik yedek değiştiyse aç/kapat.
 	if plan.AutoBackup.ValueBool() != state.AutoBackup.ValueBool() {
-		if err := r.client.Post("/databases/"+id+"/actions/auto-backup", map[string]any{"enabled": plan.AutoBackup.ValueBool()}, nil); err != nil {
+		if err := r.client.Post(ctx, "/databases/"+id+"/actions/auto-backup", map[string]any{"enabled": plan.AutoBackup.ValueBool()}, nil); err != nil {
 			resp.Diagnostics.AddError("Otomatik yedek değiştirilemedi", err.Error())
 			return
 		}
@@ -262,13 +267,13 @@ func (r *databaseResource) Update(ctx context.Context, req resource.UpdateReques
 	want := dbStringSet(ctx, plan.AllowedIPs)
 	have := dbStringSet(ctx, state.AllowedIPs)
 	for _, ip := range dbSetSub(want, have) { // eklenecekler
-		if err := r.client.Post("/databases/"+id+"/actions/allow-ip", map[string]any{"ip": ip}, nil); err != nil {
+		if err := r.client.Post(ctx, "/databases/"+id+"/actions/allow-ip", map[string]any{"ip": ip}, nil); err != nil {
 			resp.Diagnostics.AddError("IP izni eklenemedi", err.Error())
 			return
 		}
 	}
 	for _, ip := range dbSetSub(have, want) { // kaldırılacaklar
-		if err := r.client.Post("/databases/"+id+"/actions/revoke-ip", map[string]any{"ip": ip}, nil); err != nil {
+		if err := r.client.Post(ctx, "/databases/"+id+"/actions/revoke-ip", map[string]any{"ip": ip}, nil); err != nil {
 			resp.Diagnostics.AddError("IP izni kaldırılamadı", err.Error())
 			return
 		}
@@ -277,7 +282,7 @@ func (r *databaseResource) Update(ctx context.Context, req resource.UpdateReques
 	// Güncel durumu API'den tazele (fiyat/disk/durum) — computed alanlar bilinir olmalı, aksi hâlde
 	// Terraform "inconsistent result" verir; bu yüzden okuma ZORUNLU.
 	var out databaseEnvelope
-	if err := r.client.Get("/databases/"+id+"?password=true", &out); err != nil {
+	if err := r.client.Get(ctx, "/databases/"+id+"?password=true", &out); err != nil {
 		resp.Diagnostics.AddError("Güncel durum okunamadı", err.Error())
 		return
 	}
@@ -295,7 +300,7 @@ func (r *databaseResource) Delete(ctx context.Context, req resource.DeleteReques
 	if resp.Diagnostics.HasError() {
 		return
 	}
-	if err := r.client.Delete("/databases/" + state.ID.ValueString()); err != nil {
+	if err := ignoreNotFound(r.client.Delete(ctx, "/databases/"+state.ID.ValueString())); err != nil {
 		resp.Diagnostics.AddError("Veritabanı silinemedi", err.Error())
 	}
 }
@@ -317,6 +322,10 @@ func (r *databaseResource) apply(m *databaseModel, api databaseAPI, conn *dbConn
 	m.Currency = types.StringValue(api.Currency)
 	m.AutoBackup = types.BoolValue(api.AutoBackup)
 	m.Created = types.StringValue(api.Created)
+	setProjectID(&m.ProjectID, api.ProjectID)
+	if api.PlanID != nil {
+		m.PlanID = types.Int64Value(*api.PlanID)
+	}
 
 	if conn != nil {
 		m.DBName = types.StringValue(conn.Database)

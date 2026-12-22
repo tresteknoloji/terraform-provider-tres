@@ -16,36 +16,79 @@ resource "tres_ssh_key" "default" {
   public_key = file("~/.ssh/id_ed25519.pub")
 }
 
+# Optional: put the resources into a project (default: the account's default project).
+data "tres_project" "app" {
+  default = true # or: name = "Web" / uuid = "…" (from the panel URL) / id = 12
+}
+
 resource "tres_server" "web" {
-  name        = "web-01"
+  count       = 2
+  name        = "web-0${count.index + 1}"
   location    = "tr-ist-1"     # region name/slug (GET /api/v1/locations)
   image       = "ubuntu-24.04" # OS slug (GET /api/v1/images)
   server_type = "TRS-1"        # plan name (GET /api/v1/server-types)
   ssh_keys    = [tres_ssh_key.default.id]
   ipv4        = true
+  project_id  = data.tres_project.app.id
+}
+
+# A custom size instead of a plan (vcpu + ram_gb + disk_gb) — resized in place, disk grows only.
+resource "tres_server" "db" {
+  name       = "db-01"
+  location   = "tr-ist-1"
+  image      = "ubuntu-24.04"
+  vcpu       = 4
+  ram_gb     = 16
+  disk_gb    = 100
+  ssh_keys   = [tres_ssh_key.default.id]
+  project_id = data.tres_project.app.id
+}
+
+# An extra disk for the database server.
+resource "tres_volume" "pgdata" {
+  name    = "pgdata"
+  size_gb = 200
+  region  = "tr-ist-1"
+}
+
+resource "tres_volume_attachment" "pgdata" {
+  volume_id = tres_volume.pgdata.id
+  server_id = tres_server.db.id
+}
+
+# --- Load balancer in front of the web servers ---
+resource "tres_load_balancer" "web" {
+  name               = "web"
+  load_balancer_type = "LB-1"
+  location           = "tr-ist-1"
+}
+
+resource "tres_load_balancer_listener" "http" {
+  load_balancer_id = tres_load_balancer.web.id
+  protocol         = "http"
+  port             = 80
+}
+
+resource "tres_load_balancer_target" "web" {
+  count            = length(tres_server.web)
+  load_balancer_id = tres_load_balancer.web.id
+  server_id        = tres_server.web[count.index].id
 }
 
 resource "tres_floating_ip" "web" {
-  server = tres_server.web.id
+  server = tres_server.web[0].id
   rdns   = "web-01.example.com"
 }
 
 resource "tres_firewall" "web" {
   name = "web"
-  rule {
-    protocol = "tcp"
-    port     = "80"
-    source   = "0.0.0.0/0"
-  }
-  rule {
-    protocol = "tcp"
-    port     = "443"
-  }
-  rule {
-    protocol = "tcp"
-    port     = "22"
-    source   = "203.0.113.0/24"
-  }
+  rule = [
+    { protocol = "tcp", port = "80", source = "0.0.0.0/0" },
+    { protocol = "tcp", port = "443" },
+    { protocol = "tcp", port = "22", source = "203.0.113.0/24" },
+    # Unmatched traffic is allowed — end with a deny-all rule to let through only the rules above.
+    { action = "deny", protocol = "any", source = "0.0.0.0/0", priority = 9999 },
+  ]
 }
 
 resource "tres_network" "internal" {
@@ -70,7 +113,7 @@ resource "tres_database" "app" {
 
   # Access is closed by default — add the sources allowed to connect.
   allowed_ips = [
-    "${tres_server.web.ipv4_address}/32",
+    "${tres_server.web[0].ipv4_address}/32",
     "203.0.113.0/24",
   ]
 }
@@ -97,8 +140,12 @@ resource "tres_bucket" "assets" {
 #     endpoints { s3 = tres_object_storage_key.app.endpoint }
 #   }
 
-output "server_ip" {
-  value = tres_server.web.ipv4_address
+output "server_ips" {
+  value = tres_server.web[*].ipv4_address
+}
+
+output "load_balancer_ip" {
+  value = tres_load_balancer.web.ipv4_address
 }
 
 output "floating_ip" {

@@ -80,20 +80,20 @@ func (r *floatingIPResource) Create(ctx context.Context, req resource.CreateRequ
 		body["location"] = plan.Location.ValueString()
 	}
 	var out floatingIPEnvelope
-	if err := r.client.Post("/floating-ips", body, &out); err != nil {
+	if err := r.client.Post(ctx, "/floating-ips", body, &out); err != nil {
 		resp.Diagnostics.AddError("Floating IP oluşturulamadı", err.Error())
 		return
 	}
 	r.apply(&plan, out.FloatingIP)
 
 	if !plan.Server.IsNull() && plan.Server.ValueString() != "" {
-		if err := r.assign(plan.ID.ValueString(), plan.Server.ValueString()); err != nil {
+		if err := r.assign(ctx, plan.ID.ValueString(), plan.Server.ValueString()); err != nil {
 			resp.Diagnostics.AddError("Floating IP bağlanamadı", err.Error())
 			return
 		}
 	}
 	if !configuredRDNS.IsNull() && configuredRDNS.ValueString() != "" {
-		if err := r.setRDNS(plan.ID.ValueString(), configuredRDNS.ValueString()); err != nil {
+		if err := r.setRDNS(ctx, plan.ID.ValueString(), configuredRDNS.ValueString()); err != nil {
 			resp.Diagnostics.AddError("rDNS ayarlanamadı", err.Error())
 			return
 		}
@@ -109,8 +109,8 @@ func (r *floatingIPResource) Read(ctx context.Context, req resource.ReadRequest,
 		return
 	}
 	var out floatingIPEnvelope
-	if err := r.client.Get("/floating-ips/"+state.ID.ValueString(), &out); err != nil {
-		resp.State.RemoveResource(ctx)
+	if err := r.client.Get(ctx, "/floating-ips/"+state.ID.ValueString(), &out); err != nil {
+		handleReadError(ctx, resp, err, "Floating IP")
 		return
 	}
 	r.apply(&state, out.FloatingIP)
@@ -124,13 +124,13 @@ func (r *floatingIPResource) Update(ctx context.Context, req resource.UpdateRequ
 		return
 	}
 	if !plan.Server.IsNull() && plan.Server.ValueString() != "" {
-		if err := r.assign(plan.ID.ValueString(), plan.Server.ValueString()); err != nil {
+		if err := r.assign(ctx, plan.ID.ValueString(), plan.Server.ValueString()); err != nil {
 			resp.Diagnostics.AddError("Floating IP yeniden bağlanamadı", err.Error())
 			return
 		}
 	}
 	if !plan.RDNS.IsNull() {
-		if err := r.setRDNS(plan.ID.ValueString(), plan.RDNS.ValueString()); err != nil {
+		if err := r.setRDNS(ctx, plan.ID.ValueString(), plan.RDNS.ValueString()); err != nil {
 			resp.Diagnostics.AddError("rDNS ayarlanamadı", err.Error())
 			return
 		}
@@ -144,7 +144,7 @@ func (r *floatingIPResource) Delete(ctx context.Context, req resource.DeleteRequ
 	if resp.Diagnostics.HasError() {
 		return
 	}
-	if err := r.client.Delete("/floating-ips/" + state.ID.ValueString()); err != nil {
+	if err := ignoreNotFound(r.client.Delete(ctx, "/floating-ips/"+state.ID.ValueString())); err != nil {
 		resp.Diagnostics.AddError("Floating IP serbest bırakılamadı", err.Error())
 	}
 }
@@ -153,12 +153,12 @@ func (r *floatingIPResource) ImportState(ctx context.Context, req resource.Impor
 	resource.ImportStatePassthroughID(ctx, path.Root("id"), req, resp)
 }
 
-func (r *floatingIPResource) assign(id, serverUUID string) error {
-	return r.client.Post("/floating-ips/"+id+"/actions/assign", map[string]any{"server": serverUUID}, nil)
+func (r *floatingIPResource) assign(ctx context.Context, id, serverUUID string) error {
+	return r.client.Post(ctx, "/floating-ips/"+id+"/actions/assign", map[string]any{"server": serverUUID}, nil)
 }
 
-func (r *floatingIPResource) setRDNS(id, hostname string) error {
-	return r.client.Post("/floating-ips/"+id+"/actions/rdns", map[string]any{"hostname": hostname}, nil)
+func (r *floatingIPResource) setRDNS(ctx context.Context, id, hostname string) error {
+	return r.client.Post(ctx, "/floating-ips/"+id+"/actions/rdns", map[string]any{"hostname": hostname}, nil)
 }
 
 func (r *floatingIPResource) apply(m *floatingIPModel, api floatingIPAPI) {

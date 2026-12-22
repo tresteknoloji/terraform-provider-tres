@@ -1,18 +1,15 @@
 resource "tres_firewall" "web" {
   name = "web"
 
-  rule {
-    protocol = "tcp"
-    port     = "80"
-    source   = "0.0.0.0/0"
-  }
-  rule {
-    protocol = "tcp"
-    port     = "443" # source defaults to 0.0.0.0/0
-  }
-  rule {
-    protocol = "tcp"
-    port     = "22"
-    source   = "203.0.113.0/24" # SSH from the office range only
-  }
+  # Rules are a list of objects, evaluated by priority (lowest first).
+  rule = [
+    { protocol = "tcp", port = "80" }, # source defaults to 0.0.0.0/0
+    { protocol = "tcp", port = "443" },
+    { protocol = "tcp", port = "22", source = "203.0.113.0/24" }, # SSH from the office range only
+
+    # Traffic that matches no rule is ALLOWED. Close everything else with a final deny-all rule:
+    { action = "deny", protocol = "any", source = "0.0.0.0/0", priority = 9999 },
+  ]
 }
+
+# Assign the group to servers in the panel.

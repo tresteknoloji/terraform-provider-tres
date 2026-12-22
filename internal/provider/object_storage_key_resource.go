@@ -80,7 +80,7 @@ func (r *objectStorageKeyResource) Create(ctx context.Context, req resource.Crea
 	}
 
 	var out osKeyCreateResp
-	if err := r.client.Post("/object-storage/keys", body, &out); err != nil {
+	if err := r.client.Post(ctx, "/object-storage/keys", body, &out); err != nil {
 		resp.Diagnostics.AddError("Erişim anahtarı oluşturulamadı", err.Error())
 		return
 	}
@@ -92,7 +92,7 @@ func (r *objectStorageKeyResource) Create(ctx context.Context, req resource.Crea
 	plan.ID = types.StringValue(out.AccessKey.AccessKey)
 	plan.AccessKey = types.StringValue(out.AccessKey.AccessKey)
 	plan.SecretKey = types.StringValue(out.AccessKey.SecretKey) // yalnız burada döner
-	r.setEndpoint(&plan, &resp.Diagnostics)
+	r.setEndpoint(ctx, &plan, &resp.Diagnostics)
 	resp.Diagnostics.Append(resp.State.Set(ctx, plan)...)
 }
 
@@ -103,7 +103,7 @@ func (r *objectStorageKeyResource) Read(ctx context.Context, req resource.ReadRe
 		return
 	}
 	var out osKeysListResp
-	if err := r.client.Get("/object-storage/keys", &out); err != nil {
+	if err := r.client.Get(ctx, "/object-storage/keys", &out); err != nil {
 		resp.Diagnostics.AddError("Erişim anahtarları okunamadı", err.Error())
 		return
 	}
@@ -119,7 +119,7 @@ func (r *objectStorageKeyResource) Read(ctx context.Context, req resource.ReadRe
 		return
 	}
 	// secret_key ve label state'te kalır (secret geri dönmez; label config-otoriter).
-	r.setEndpoint(&state, &resp.Diagnostics)
+	r.setEndpoint(ctx, &state, &resp.Diagnostics)
 	resp.Diagnostics.Append(resp.State.Set(ctx, state)...)
 }
 
@@ -137,7 +137,7 @@ func (r *objectStorageKeyResource) Delete(ctx context.Context, req resource.Dele
 	if resp.Diagnostics.HasError() {
 		return
 	}
-	if err := r.client.Delete("/object-storage/keys/" + state.AccessKey.ValueString()); err != nil {
+	if err := ignoreNotFound(r.client.Delete(ctx, "/object-storage/keys/"+state.AccessKey.ValueString())); err != nil {
 		resp.Diagnostics.AddError("Erişim anahtarı silinemedi", err.Error())
 	}
 }
@@ -149,8 +149,8 @@ func (r *objectStorageKeyResource) ImportState(ctx context.Context, req resource
 
 // setEndpoint — bağlantı için S3 endpoint + bölgeyi doldurur (ölümcül değil; okunamazsa boş + uyarı,
 // böylece oluşturulan anahtar state'ten düşüp orphan olmaz).
-func (r *objectStorageKeyResource) setEndpoint(m *osKeyModel, diags *diag.Diagnostics) {
-	out, err := osBuckets(r.client)
+func (r *objectStorageKeyResource) setEndpoint(ctx context.Context, m *osKeyModel, diags *diag.Diagnostics) {
+	out, err := osBuckets(ctx, r.client)
 	if err != nil {
 		diags.AddWarning("Bağlantı bilgisi okunamadı", "endpoint/region boş bırakıldı: "+err.Error())
 		m.Endpoint = types.StringValue("")

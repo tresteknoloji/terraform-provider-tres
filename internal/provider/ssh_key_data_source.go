@@ -49,7 +49,7 @@ func (d *sshKeyDataSource) Read(ctx context.Context, req datasource.ReadRequest,
 		return
 	}
 	var out sshKeyEnvelope
-	if err := d.client.Get("/ssh-keys/"+cfg.ID.ValueString(), &out); err != nil {
+	if err := d.client.Get(ctx, "/ssh-keys/"+cfg.ID.ValueString(), &out); err != nil {
 		resp.Diagnostics.AddError("SSH key not found", err.Error())
 		return
 	}

@@ -81,7 +81,7 @@ func (d *databasePlanDataSource) Read(ctx context.Context, req datasource.ReadRe
 	}
 
 	var out dbTypesResp
-	if err := d.client.Get("/database-types", &out); err != nil {
+	if err := d.client.Get(ctx, "/database-types", &out); err != nil {
 		resp.Diagnostics.AddError("database-types çekilemedi", err.Error())
 		return
 	}

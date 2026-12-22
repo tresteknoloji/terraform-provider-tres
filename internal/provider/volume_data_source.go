@@ -60,7 +60,7 @@ func (d *volumeDataSource) Read(ctx context.Context, req datasource.ReadRequest,
 	}
 
 	var out volumeEnvelope
-	if err := d.client.Get("/volumes/"+cfg.ID.ValueString(), &out); err != nil {
+	if err := d.client.Get(ctx, "/volumes/"+cfg.ID.ValueString(), &out); err != nil {
 		resp.Diagnostics.AddError("Volume not found", err.Error())
 		return
 	}

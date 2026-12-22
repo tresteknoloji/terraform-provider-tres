@@ -3,12 +3,12 @@
 page_title: "tres_network Resource - terraform-provider-tres"
 subcategory: ""
 description: |-
-  Private network (VPC / VXLAN) — an isolated RFC1918 range.
+  Private network (VPC / VXLAN) — an isolated RFC1918 range. Every argument forces a new network.
 ---
 
 # tres_network (Resource)
 
-Private network (VPC / VXLAN) — an isolated RFC1918 range.
+Private network (VPC / VXLAN) — an isolated RFC1918 range. Every argument forces a new network.
 
 ## Example Usage
 
@@ -16,6 +16,8 @@ Private network (VPC / VXLAN) — an isolated RFC1918 range.
 resource "tres_network" "internal" {
   name = "internal"
   cidr = "10.20.0.0/16"
+
+  # project_id = data.tres_project.web.id   # optional — defaults to the account's default project
 }
 ```
 
@@ -25,12 +27,16 @@ resource "tres_network" "internal" {
 ### Required
 
 - `cidr` (String) RFC1918 range (e.g. `10.20.0.0/16`).
-- `name` (String)
+- `name` (String) Network name.
+
+### Optional
+
+- `project_id` (Number) Project ID (integer — see the `tres_project` data source to look one up by name or by the uuid shown in the panel). Defaults to the account's default project; the project actually used is always reported here. A resource cannot be moved between projects: changing a configured value forces a new resource.
 
 ### Read-Only
 
-- `id` (String) The ID of this resource.
-- `status` (String)
+- `id` (String) Network ID (uuid).
+- `status` (String) Network status.
 
 ## Import
 

@@ -49,7 +49,7 @@ func (d *networkDataSource) Read(ctx context.Context, req datasource.ReadRequest
 		return
 	}
 	var out networkEnvelope
-	if err := d.client.Get("/networks/"+cfg.ID.ValueString(), &out); err != nil {
+	if err := d.client.Get(ctx, "/networks/"+cfg.ID.ValueString(), &out); err != nil {
 		resp.Diagnostics.AddError("Network not found", err.Error())
 		return
 	}
