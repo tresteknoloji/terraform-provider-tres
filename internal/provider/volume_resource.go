@@ -111,7 +111,11 @@ func (r *volumeResource) Read(ctx context.Context, req resource.ReadRequest, res
 
 	var out volumeEnvelope
 	if err := r.client.Get("/volumes/"+state.ID.ValueString(), &out); err != nil {
-		resp.State.RemoveResource(ctx)
+		if IsNotFound(err) {
+			resp.State.RemoveResource(ctx)
+			return
+		}
+		resp.Diagnostics.AddError("Could not read resource", err.Error())
 		return
 	}
 	r.apply(&state, out.Volume)
@@ -153,7 +157,7 @@ func (r *volumeResource) Delete(ctx context.Context, req resource.DeleteRequest,
 	if resp.Diagnostics.HasError() {
 		return
 	}
-	if err := r.client.Delete("/volumes/" + state.ID.ValueString()); err != nil {
+	if err := r.client.Delete("/volumes/" + state.ID.ValueString()); err != nil && !IsNotFound(err) {
 		resp.Diagnostics.AddError("Volume could not be deleted", err.Error())
 	}
 }

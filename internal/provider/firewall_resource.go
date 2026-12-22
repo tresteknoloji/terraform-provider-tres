@@ -108,7 +108,11 @@ func (r *firewallResource) Read(ctx context.Context, req resource.ReadRequest, r
 	}
 	var out firewallEnvelope
 	if err := r.client.Get("/firewalls/"+state.ID.ValueString(), &out); err != nil {
-		resp.State.RemoveResource(ctx)
+		if IsNotFound(err) {
+			resp.State.RemoveResource(ctx)
+			return
+		}
+		resp.Diagnostics.AddError("Could not read resource", err.Error())
 		return
 	}
 	r.apply(&state, out.Firewall)
@@ -136,7 +140,7 @@ func (r *firewallResource) Delete(ctx context.Context, req resource.DeleteReques
 	if resp.Diagnostics.HasError() {
 		return
 	}
-	if err := r.client.Delete("/firewalls/" + state.ID.ValueString()); err != nil {
+	if err := r.client.Delete("/firewalls/" + state.ID.ValueString()); err != nil && !IsNotFound(err) {
 		resp.Diagnostics.AddError("Güvenlik duvarı silinemedi", err.Error())
 	}
 }

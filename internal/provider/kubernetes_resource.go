@@ -206,7 +206,11 @@ func (r *kubernetesResource) Read(ctx context.Context, req resource.ReadRequest,
 	}
 	var out k8sEnvelope
 	if err := r.client.Get("/kubernetes/"+state.ID.ValueString(), &out); err != nil {
-		resp.State.RemoveResource(ctx)
+		if IsNotFound(err) {
+			resp.State.RemoveResource(ctx)
+			return
+		}
+		resp.Diagnostics.AddError("Could not read resource", err.Error())
 		return
 	}
 	r.apply(&state, out.Cluster)
@@ -277,7 +281,7 @@ func (r *kubernetesResource) Delete(ctx context.Context, req resource.DeleteRequ
 	if resp.Diagnostics.HasError() {
 		return
 	}
-	if err := r.client.Delete("/kubernetes/" + state.ID.ValueString()); err != nil {
+	if err := r.client.Delete("/kubernetes/" + state.ID.ValueString()); err != nil && !IsNotFound(err) {
 		resp.Diagnostics.AddError("Küme silinemedi", err.Error())
 	}
 }

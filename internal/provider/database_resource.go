@@ -213,7 +213,11 @@ func (r *databaseResource) Read(ctx context.Context, req resource.ReadRequest, r
 	}
 	var out databaseEnvelope
 	if err := r.client.Get("/databases/"+state.ID.ValueString()+"?password=true", &out); err != nil {
-		resp.State.RemoveResource(ctx)
+		if IsNotFound(err) {
+			resp.State.RemoveResource(ctx)
+			return
+		}
+		resp.Diagnostics.AddError("Could not read resource", err.Error())
 		return
 	}
 	r.apply(&state, out.Database, out.Database.Connection)
@@ -295,7 +299,7 @@ func (r *databaseResource) Delete(ctx context.Context, req resource.DeleteReques
 	if resp.Diagnostics.HasError() {
 		return
 	}
-	if err := r.client.Delete("/databases/" + state.ID.ValueString()); err != nil {
+	if err := r.client.Delete("/databases/" + state.ID.ValueString()); err != nil && !IsNotFound(err) {
 		resp.Diagnostics.AddError("Veritabanı silinemedi", err.Error())
 	}
 }

@@ -89,7 +89,11 @@ func (r *snapshotResource) Read(ctx context.Context, req resource.ReadRequest, r
 	}
 	var out snapshotEnvelope
 	if err := r.client.Get("/snapshots/"+state.ID.ValueString(), &out); err != nil {
-		resp.State.RemoveResource(ctx)
+		if IsNotFound(err) {
+			resp.State.RemoveResource(ctx)
+			return
+		}
+		resp.Diagnostics.AddError("Could not read resource", err.Error())
 		return
 	}
 	r.apply(&state, out.Snapshot)
@@ -108,7 +112,7 @@ func (r *snapshotResource) Delete(ctx context.Context, req resource.DeleteReques
 	if resp.Diagnostics.HasError() {
 		return
 	}
-	if err := r.client.Delete("/snapshots/" + state.ID.ValueString()); err != nil {
+	if err := r.client.Delete("/snapshots/" + state.ID.ValueString()); err != nil && !IsNotFound(err) {
 		resp.Diagnostics.AddError("Snapshot silinemedi", err.Error())
 	}
 }

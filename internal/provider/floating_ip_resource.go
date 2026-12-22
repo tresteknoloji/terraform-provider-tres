@@ -110,7 +110,11 @@ func (r *floatingIPResource) Read(ctx context.Context, req resource.ReadRequest,
 	}
 	var out floatingIPEnvelope
 	if err := r.client.Get("/floating-ips/"+state.ID.ValueString(), &out); err != nil {
-		resp.State.RemoveResource(ctx)
+		if IsNotFound(err) {
+			resp.State.RemoveResource(ctx)
+			return
+		}
+		resp.Diagnostics.AddError("Could not read resource", err.Error())
 		return
 	}
 	r.apply(&state, out.FloatingIP)
@@ -144,7 +148,7 @@ func (r *floatingIPResource) Delete(ctx context.Context, req resource.DeleteRequ
 	if resp.Diagnostics.HasError() {
 		return
 	}
-	if err := r.client.Delete("/floating-ips/" + state.ID.ValueString()); err != nil {
+	if err := r.client.Delete("/floating-ips/" + state.ID.ValueString()); err != nil && !IsNotFound(err) {
 		resp.Diagnostics.AddError("Floating IP serbest bırakılamadı", err.Error())
 	}
 }

@@ -168,7 +168,7 @@ func (r *bucketResource) Delete(ctx context.Context, req resource.DeleteRequest,
 	if state.ForceDestroy.ValueBool() {
 		path += "?force=true"
 	}
-	if err := r.client.Delete(path); err != nil {
+	if err := r.client.Delete(path); err != nil && !IsNotFound(err) {
 		resp.Diagnostics.AddError("Bucket silinemedi", err.Error())
 	}
 }

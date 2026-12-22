@@ -80,7 +80,11 @@ func (r *networkResource) Read(ctx context.Context, req resource.ReadRequest, re
 	}
 	var out networkEnvelope
 	if err := r.client.Get("/networks/"+state.ID.ValueString(), &out); err != nil {
-		resp.State.RemoveResource(ctx)
+		if IsNotFound(err) {
+			resp.State.RemoveResource(ctx)
+			return
+		}
+		resp.Diagnostics.AddError("Could not read resource", err.Error())
 		return
 	}
 	r.apply(&state, out.Network)
@@ -99,7 +103,7 @@ func (r *networkResource) Delete(ctx context.Context, req resource.DeleteRequest
 	if resp.Diagnostics.HasError() {
 		return
 	}
-	if err := r.client.Delete("/networks/" + state.ID.ValueString()); err != nil {
+	if err := r.client.Delete("/networks/" + state.ID.ValueString()); err != nil && !IsNotFound(err) {
 		resp.Diagnostics.AddError("Özel ağ silinemedi", err.Error())
 	}
 }

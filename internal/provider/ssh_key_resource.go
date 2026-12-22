@@ -90,7 +90,11 @@ func (r *sshKeyResource) Read(ctx context.Context, req resource.ReadRequest, res
 	}
 	var out sshKeyEnvelope
 	if err := r.client.Get("/ssh-keys/"+state.ID.ValueString(), &out); err != nil {
-		resp.State.RemoveResource(ctx) // 404 → state'ten düş (drift)
+		if IsNotFound(err) {
+			resp.State.RemoveResource(ctx) // 404 → state'ten düş (drift)
+			return
+		}
+		resp.Diagnostics.AddError("Could not read resource", err.Error())
 		return
 	}
 	r.apply(&state, out.SSHKey)
@@ -110,7 +114,7 @@ func (r *sshKeyResource) Delete(ctx context.Context, req resource.DeleteRequest,
 	if resp.Diagnostics.HasError() {
 		return
 	}
-	if err := r.client.Delete("/ssh-keys/" + state.ID.ValueString()); err != nil {
+	if err := r.client.Delete("/ssh-keys/" + state.ID.ValueString()); err != nil && !IsNotFound(err) {
 		resp.Diagnostics.AddError("SSH anahtarı silinemedi", err.Error())
 	}
 }

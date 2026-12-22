@@ -137,7 +137,7 @@ func (r *objectStorageKeyResource) Delete(ctx context.Context, req resource.Dele
 	if resp.Diagnostics.HasError() {
 		return
 	}
-	if err := r.client.Delete("/object-storage/keys/" + state.AccessKey.ValueString()); err != nil {
+	if err := r.client.Delete("/object-storage/keys/" + state.AccessKey.ValueString()); err != nil && !IsNotFound(err) {
 		resp.Diagnostics.AddError("Erişim anahtarı silinemedi", err.Error())
 	}
 }
