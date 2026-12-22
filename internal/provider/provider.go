@@ -89,7 +89,12 @@ func (p *tresProvider) Resources(_ context.Context) []func() resource.Resource {
 		NewBucketResource,
 		NewObjectStorageKeyResource,
 		NewVolumeResource,
+		NewVolumeAttachmentResource,
 		NewKubernetesResource,
+		NewLoadBalancerResource,
+		NewLoadBalancerListenerResource,
+		NewLoadBalancerTargetResource,
+		NewLoadBalancerCertificateResource,
 	}
 }
 
@@ -98,6 +103,7 @@ func (p *tresProvider) DataSources(_ context.Context) []func() datasource.DataSo
 		// Catalog lookups
 		NewServerTypeDataSource,
 		NewDatabasePlanDataSource,
+		NewLoadBalancerTypeDataSource,
 		// Read existing resources (reference / pre-import inspection)
 		NewServerDataSource,
 		NewNetworkDataSource,
@@ -108,5 +114,6 @@ func (p *tresProvider) DataSources(_ context.Context) []func() datasource.DataSo
 		NewDatabaseDataSource,
 		NewVolumeDataSource,
 		NewKubernetesDataSource,
+		NewLoadBalancerDataSource,
 	}
 }
