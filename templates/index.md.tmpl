@@ -36,14 +36,16 @@ The API endpoint defaults to `https://tresteknoloji.com/api/v1`; override it wit
 ## In-place updates vs. replacement
 
 Terraform treats most server attributes as immutable: changing them destroys and recreates the
-server. Two arguments are updated **in place**, with no downtime and no new server:
+server. The name and the size are updated **in place**, with no new server:
 
 | Resource / argument | Change behavior |
 |---|---|
 | `tres_server.name` | In place — renames the server |
 | `tres_server.server_type` | In place — resizes CPU/RAM (disk grows only) |
+| `tres_server.vcpu` / `ram_gb` / `disk_gb` (custom size, no `server_type`) | In place — resizes (disk grows only; a decrease fails at plan time) |
 | every other `tres_server` argument (`image`, `location`, `ssh_keys`, `ipv4`, …) | Forces replacement |
 | `tres_firewall` rules, `tres_floating_ip.rdns`, `tres_database` size/backups/allowed_ips, `tres_volume.size_gb` (grow) | In place |
+| `tres_load_balancer*` and `tres_volume_attachment` arguments | Replace (the API has no update endpoints for them) |
 
 Run `terraform plan` before applying — it always tells you whether a change updates in place
 (`~`) or replaces (`-/+`).
@@ -68,8 +70,14 @@ attributes first. See the import example on each resource's page.
 | resource | `tres_bucket` | S3-compatible object-storage bucket |
 | resource | `tres_object_storage_key` | S3 access key (pairs with the standard `aws` provider) |
 | resource | `tres_volume` | Block volume — independent disk (`size_gb` grows in place) |
-| data | `tres_server` · `tres_network` · `tres_firewall` · `tres_floating_ip` · `tres_ssh_key` · `tres_snapshot` · `tres_database` · `tres_volume` | Read an existing resource by ID |
+| resource | `tres_volume_attachment` | Attach a volume to a server (detach on destroy) |
+| resource | `tres_load_balancer` | Load balancer (plan + region by name) |
+| resource | `tres_load_balancer_listener` | Listener: `tcp` / `http` / `https`, redirect, sticky |
+| resource | `tres_load_balancer_target` | Backend: a server or an IP, with port and weight |
+| resource | `tres_load_balancer_certificate` | TLS certificate for `https` listeners |
+| data | `tres_server` · `tres_network` · `tres_firewall` · `tres_floating_ip` · `tres_ssh_key` · `tres_snapshot` · `tres_database` · `tres_volume` · `tres_load_balancer` | Read an existing resource by ID |
 | data | `tres_server_type` | Resolve a plan name to its specs & price |
+| data | `tres_load_balancer_type` | Resolve a load balancer plan name to its limits & price |
 | data | `tres_database_plan` | Resolve engine + version + size to a `plan_id` |
 
 {{ .SchemaMarkdown | trimspace }}

@@ -10,7 +10,7 @@ API (`/api/v1`, Bearer token).
 ## Resources & data sources
 | Type | Name | Description |
 |---|---|---|
-| resource | `tres_server` | Cloud server. `name` + `server_type` update **in place** (rename / resize); other fields replace |
+| resource | `tres_server` | Cloud server — a plan (`server_type`) or a custom size (`vcpu` + `ram_gb` + `disk_gb`). Name and size update **in place**; other fields replace |
 | resource | `tres_ssh_key` | SSH key |
 | resource | `tres_floating_ip` | Portable IP (attach with `server`, reverse DNS via `rdns`) |
 | resource | `tres_firewall` | Firewall group (nested `rule` blocks; create/update/delete) |
@@ -19,12 +19,16 @@ API (`/api/v1`, Bearer token).
 | resource | `tres_database` | Managed database — MySQL / PostgreSQL / Valkey / MongoDB (create/resize/backup/firewall/delete) |
 | resource | `tres_bucket` | S3-compatible object-storage bucket (name/public/quota; returns `endpoint`+`region`) |
 | resource | `tres_object_storage_key` | S3 access key (`access_key`+`secret_key`+`endpoint`+`region`) |
-| resource | `tres_volume` | Block volume — independent disk (`size_gb` grows in place; attach via panel/API/MCP) |
-| data | `tres_server` · `tres_network` · `tres_firewall` · `tres_floating_ip` · `tres_ssh_key` · `tres_snapshot` · `tres_database` · `tres_volume` | Read an existing resource by ID (reference / pre-import inspection) |
+| resource | `tres_volume` | Block volume — independent disk (`size_gb` grows in place) |
+| resource | `tres_volume_attachment` | Attach a volume to a server (waits for a new server/volume; detach on destroy) |
+| resource | `tres_load_balancer` | Load balancer — plan (`LB-1`) and region by name; every argument replaces |
+| resource | `tres_load_balancer_listener` | Listener: `tcp` / `http` / `https` (certificate), `redirect_https`, `sticky` |
+| resource | `tres_load_balancer_target` | Backend: `server_id` or `ip`, optional `port` and `weight` |
+| resource | `tres_load_balancer_certificate` | TLS certificate (PEM) for `https` listeners |
+| data | `tres_server` · `tres_network` · `tres_firewall` · `tres_floating_ip` · `tres_ssh_key` · `tres_snapshot` · `tres_database` · `tres_volume` · `tres_load_balancer` | Read an existing resource by ID (reference / pre-import inspection) |
 | data | `tres_server_type` | Resolve a plan name to its specs & price |
+| data | `tres_load_balancer_type` | Resolve a load balancer plan name to its limits & price |
 | data | `tres_database_plan` | Resolve engine + version + size (`ram_gb`) to a `plan_id` (for `tres_database`) |
-
-Next: a `tres_volume_attachment` resource to manage volume-to-server attachment in Terraform (today, attach via the panel / API / MCP).
 
 ## Authentication
 Generate a `tres_...` token in the panel under **API & Terraform**.
@@ -58,16 +62,25 @@ resource "tres_server" "web" {
 > do not need it to create a server.
 
 ## In-place updates vs. replacement
-Most server attributes are immutable — changing them recreates the server. Two update **in place**,
-with no downtime:
+Most server attributes are immutable — changing them recreates the server. The name and the size
+update **in place**:
 
 | Argument | Change behavior |
 |---|---|
 | `tres_server.name` | In place — renames the server |
 | `tres_server.server_type` | In place — resizes CPU/RAM (disk grows only) |
+| `tres_server.vcpu` / `ram_gb` / `disk_gb` | In place — custom size (disk grows only; a decrease fails at plan time) |
 | every other `tres_server` argument | Forces replacement |
 
 `terraform plan` always shows whether a change updates in place (`~`) or replaces (`-/+`).
+
+A read only drops a resource from the state when the API answers **404**; a network error, a rate
+limit or a 5xx fails the refresh instead (the resource is never planned for re-creation because of a
+transient error). `429` responses are retried with backoff (`Retry-After` is honoured).
+
+## Testing
+`go test ./...` runs the provider against an in-memory fake of the Tres API with the real Terraform
+CLI (no account or token needed; Terraform must be on `PATH`).
 
 ## Importing
 Every resource supports `terraform import`, and each has a matching data source so you can read an

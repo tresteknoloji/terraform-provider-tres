@@ -3,12 +3,12 @@
 page_title: "tres_server Resource - terraform-provider-tres"
 subcategory: ""
 description: |-
-  A cloud server (virtual machine). name and server_type are updated in place (rename / resize — the server is NOT destroyed); changing location, image, ipv4, ipv6, ssh_keys or password forces the server to be recreated (create/delete).
+  A cloud server (virtual machine). Size it with a plan (server_type) or a custom spec (vcpu + ram_gb + disk_gb). name, server_type and the custom spec are updated in place (rename / resize — the server is NOT destroyed; the disk only grows); changing location, image, ipv4, ipv6, ssh_keys or password forces the server to be recreated (create/delete).
 ---
 
 # tres_server (Resource)
 
-A **cloud server** (virtual machine). `name` and `server_type` are updated **in place** (rename / resize — the server is NOT destroyed); changing `location`, `image`, `ipv4`, `ipv6`, `ssh_keys` or `password` forces the server to be recreated (create/delete).
+A **cloud server** (virtual machine). Size it with a plan (`server_type`) **or** a custom spec (`vcpu` + `ram_gb` + `disk_gb`). `name`, `server_type` and the custom spec are updated **in place** (rename / resize — the server is NOT destroyed; the disk only grows); changing `location`, `image`, `ipv4`, `ipv6`, `ssh_keys` or `password` forces the server to be recreated (create/delete).
 
 ## Example Usage
 
@@ -32,8 +32,20 @@ resource "tres_server" "web" {
   backup_retention = 7
 }
 
-# `name` and `server_type` are updated in place (rename / resize) with no
-# downtime and no replacement. Every other argument forces a new server.
+# A custom size instead of a plan: set vcpu, ram_gb and disk_gb together.
+resource "tres_server" "clickhouse" {
+  name     = "ch-01"
+  location = "tr-ist-1"
+  image    = "debian-13"
+  vcpu     = 12
+  ram_gb   = 48
+  disk_gb  = 600 # grows only
+  ssh_keys = [tres_ssh_key.default.id]
+}
+
+# `name`, `server_type` and the custom size (vcpu / ram_gb / disk_gb) are updated
+# in place (rename / resize) with no replacement; the disk only grows. Every other
+# argument forces a new server.
 
 output "web_ipv4" {
   value = tres_server.web.ipv4_address
@@ -54,24 +66,24 @@ output "web_ipv4" {
 - `backup_auto` (Boolean) Enable automatic scheduled off-site backups (default `false`). Kept newest `backup_retention`; the first backup runs immediately.
 - `backup_frequency` (String) Automatic backup frequency: `daily` or `weekly` (default `daily`). Applies when `backup_auto = true`.
 - `backup_retention` (Number) How many automatic backups to keep — newest N, older pruned (default `7`). Applies when `backup_auto = true`.
+- `disk_gb` (Number) Disk size in GB. Set it (with `vcpu` and `ram_gb`) for a **custom spec** instead of `server_type`; otherwise it is read from the plan. **Mutable** — it can only grow; a decrease is rejected at plan time.
 - `ipv4` (Boolean) Attach a primary IPv4 address (default `true`). Changing it **forces a new server**.
 - `ipv6` (Boolean) Attach an IPv6 address (default `false`). Changing it **forces a new server**.
 - `password` (String, Sensitive) Root password (generated if empty).
-- `server_type` (String) Plan name (e.g. `TRS-1`, GET `/server-types`). **Mutable** — a change **resizes** the server in place (disk grows only; a brief migration may occur).
+- `ram_gb` (Number) Memory in GB. Set it (with `vcpu` and `disk_gb`) for a **custom spec** instead of `server_type`; otherwise it is read from the plan. **Mutable** — a change resizes the server in place.
+- `server_type` (String) Plan name (e.g. `TRS-1`, GET `/server-types`). **Mutable** — a change **resizes** the server in place (disk grows only; a brief migration may occur). Conflicts with `vcpu`, `ram_gb` and `disk_gb`.
 - `ssh_keys` (List of String) SSH key IDs (use `tres_ssh_key.id`).
+- `vcpu` (Number) Number of vCPUs. Set it (with `ram_gb` and `disk_gb`) for a **custom spec** instead of `server_type`; otherwise it is read from the plan. **Mutable** — a change resizes the server in place.
 
 ### Read-Only
 
-- `disk_gb` (Number) Disk size in GB (from the plan).
 - `id` (String) Server ID (uuid).
 - `ipv4_address` (String) Primary IPv4 address (empty if `ipv4 = false`).
 - `ipv6_address` (String) IPv6 address (empty if `ipv6 = false`).
 - `monthly_price` (Number) Estimated monthly price.
-- `ram_gb` (Number) Memory in GB (from the plan).
 - `region` (String) Region the server runs in.
 - `root_password` (String, Sensitive) Only returned on creation (an SSH key is recommended).
 - `status` (String) Current status (`running`, `provisioning`, …).
-- `vcpu` (Number) Number of vCPUs (from the plan).
 
 ## Import
 
