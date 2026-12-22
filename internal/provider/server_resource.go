@@ -2,7 +2,9 @@ package provider
 
 import (
 	"context"
+	"fmt"
 	"strconv"
+	"time"
 
 	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
@@ -76,13 +78,13 @@ func (r *serverResource) Metadata(_ context.Context, req resource.MetadataReques
 func (r *serverResource) Schema(_ context.Context, _ resource.SchemaRequest, resp *resource.SchemaResponse) {
 	repStr := []planmodifier.String{stringplanmodifier.RequiresReplace()}
 	resp.Schema = schema.Schema{
-		MarkdownDescription: "A **cloud server** (virtual machine). `name` and `server_type` are updated **in place** (rename / resize — the server is NOT destroyed); changing `location`, `image`, `ipv4`, `ipv6`, `ssh_keys` or `password` forces the server to be recreated (create/delete).",
+		MarkdownDescription: "A **cloud server** (virtual machine). Size it with a plan (`server_type`) **or** a custom spec (`vcpu` + `ram_gb` + `disk_gb`). `name`, `server_type` and the custom spec are updated **in place** (rename / resize — the server is NOT destroyed; the disk only grows); changing `location`, `image`, `ipv4`, `ipv6`, `ssh_keys` or `password` forces the server to be recreated (create/delete).",
 		Attributes: map[string]schema.Attribute{
 			"id":          schema.StringAttribute{Computed: true, MarkdownDescription: "Server ID (uuid).", PlanModifiers: []planmodifier.String{stringplanmodifier.UseStateForUnknown()}},
 			"name":        schema.StringAttribute{Required: true, MarkdownDescription: "Server name (hostname). **Mutable** — a change renames the server in place (no replacement)."},
 			"location":    schema.StringAttribute{Required: true, MarkdownDescription: "Region name/slug (GET `/locations`). Changing it **forces a new server**.", PlanModifiers: repStr},
 			"image":       schema.StringAttribute{Required: true, MarkdownDescription: "Operating-system slug (e.g. `ubuntu-24.04`, GET `/images`). Changing it **forces a new server**.", PlanModifiers: repStr},
-			"server_type": schema.StringAttribute{Optional: true, MarkdownDescription: "Plan name (e.g. `TRS-1`, GET `/server-types`). **Mutable** — a change **resizes** the server in place (disk grows only; a brief migration may occur)."},
+			"server_type": schema.StringAttribute{Optional: true, MarkdownDescription: "Plan name (e.g. `TRS-1`, GET `/server-types`). **Mutable** — a change **resizes** the server in place (disk grows only; a brief migration may occur). Conflicts with `vcpu`, `ram_gb` and `disk_gb`."},
 			"ssh_keys": schema.ListAttribute{
 				ElementType:         types.StringType,
 				Optional:            true,
@@ -94,9 +96,9 @@ func (r *serverResource) Schema(_ context.Context, _ resource.SchemaRequest, res
 			"password":      schema.StringAttribute{Optional: true, Sensitive: true, MarkdownDescription: "Root password (generated if empty).", PlanModifiers: repStr},
 			"status":        schema.StringAttribute{Computed: true, MarkdownDescription: "Current status (`running`, `provisioning`, …)."},
 			"region":        schema.StringAttribute{Computed: true, MarkdownDescription: "Region the server runs in."},
-			"vcpu":          schema.Int64Attribute{Computed: true, MarkdownDescription: "Number of vCPUs (from the plan)."},
-			"ram_gb":        schema.Float64Attribute{Computed: true, MarkdownDescription: "Memory in GB (from the plan)."},
-			"disk_gb":       schema.Int64Attribute{Computed: true, MarkdownDescription: "Disk size in GB (from the plan)."},
+			"vcpu":          schema.Int64Attribute{Optional: true, Computed: true, MarkdownDescription: "Number of vCPUs. Set it (with `ram_gb` and `disk_gb`) for a **custom spec** instead of `server_type`; otherwise it is read from the plan. **Mutable** — a change resizes the server in place."},
+			"ram_gb":        schema.Float64Attribute{Optional: true, Computed: true, MarkdownDescription: "Memory in GB. Set it (with `vcpu` and `disk_gb`) for a **custom spec** instead of `server_type`; otherwise it is read from the plan. **Mutable** — a change resizes the server in place."},
+			"disk_gb":       schema.Int64Attribute{Optional: true, Computed: true, MarkdownDescription: "Disk size in GB. Set it (with `vcpu` and `ram_gb`) for a **custom spec** instead of `server_type`; otherwise it is read from the plan. **Mutable** — it can only grow; a decrease is rejected at plan time."},
 			"ipv4_address":  schema.StringAttribute{Computed: true, MarkdownDescription: "Primary IPv4 address (empty if `ipv4 = false`)."},
 			"ipv6_address":  schema.StringAttribute{Computed: true, MarkdownDescription: "IPv6 address (empty if `ipv6 = false`)."},
 			"monthly_price": schema.Float64Attribute{Computed: true, MarkdownDescription: "Estimated monthly price."},
@@ -141,6 +143,11 @@ func (r *serverResource) Create(ctx context.Context, req resource.CreateRequest,
 	}
 	if !plan.ServerType.IsNull() {
 		body["server_type"] = plan.ServerType.ValueString()
+	} else {
+		// Özel boyut: paket yerine cpu/ram_gb/disk_gb (ValidateConfig üçünün de verildiğini garanti eder).
+		body["cpu"] = plan.VCPU.ValueInt64()
+		body["ram_gb"] = plan.RAMGb.ValueFloat64()
+		body["disk_gb"] = plan.DiskGb.ValueInt64()
 	}
 	if !plan.Password.IsNull() && plan.Password.ValueString() != "" {
 		body["password"] = plan.Password.ValueString()
@@ -220,9 +227,9 @@ func (r *serverResource) Update(ctx context.Context, req resource.UpdateRequest,
 		}
 	}
 
-	// server_type → in-place boyutlandır (POST /servers/{id}/actions/resize); disk yalnız büyür.
-	if !plan.ServerType.Equal(state.ServerType) && !plan.ServerType.IsNull() && plan.ServerType.ValueString() != "" {
-		if err := r.client.Post("/servers/"+id+"/actions/resize", map[string]any{"server_type": plan.ServerType.ValueString()}, nil); err != nil {
+	// server_type ya da özel boyut → in-place boyutlandır (POST /servers/{id}/actions/resize); disk yalnız büyür.
+	if body := resizeBody(plan, state); body != nil {
+		if err := r.client.Post("/servers/"+id+"/actions/resize", body, nil); err != nil {
 			resp.Diagnostics.AddError("Sunucu boyutlandırılamadı", err.Error())
 			return
 		}
@@ -287,7 +294,109 @@ func (r *serverResource) applyBackupSchedule(id string, m serverModel) error {
 	return r.client.Post("/servers/"+id+"/actions/backup-schedule", body, nil)
 }
 
+// resizeBody — plan ile state arasında boyut farkı varsa resize isteğinin gövdesini döndürür, yoksa nil.
+// Paket verilmişse paket adı gider; paket yoksa (özel boyut) değişen cpu/ram_gb/disk_gb gider.
+func resizeBody(plan, state serverModel) map[string]any {
+	if !plan.ServerType.IsNull() && plan.ServerType.ValueString() != "" {
+		if plan.ServerType.Equal(state.ServerType) {
+			return nil
+		}
+		return map[string]any{"server_type": plan.ServerType.ValueString()}
+	}
+	if plan.VCPU.IsUnknown() || plan.RAMGb.IsUnknown() || plan.DiskGb.IsUnknown() {
+		return nil
+	}
+	if plan.VCPU.Equal(state.VCPU) && plan.RAMGb.Equal(state.RAMGb) && plan.DiskGb.Equal(state.DiskGb) {
+		return nil
+	}
+	return map[string]any{
+		"cpu":     plan.VCPU.ValueInt64(),
+		"ram_gb":  plan.RAMGb.ValueFloat64(),
+		"disk_gb": plan.DiskGb.ValueInt64(),
+	}
+}
+
+// ValidateConfig — boyut ya paketle (server_type) ya da özel boyutla (vcpu + ram_gb + disk_gb) verilir.
+func (r *serverResource) ValidateConfig(ctx context.Context, req resource.ValidateConfigRequest, resp *resource.ValidateConfigResponse) {
+	var cfg serverModel
+	resp.Diagnostics.Append(req.Config.Get(ctx, &cfg)...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+	custom := map[string]bool{
+		"vcpu":    !cfg.VCPU.IsNull(),
+		"ram_gb":  !cfg.RAMGb.IsNull(),
+		"disk_gb": !cfg.DiskGb.IsNull(),
+	}
+	set := 0
+	for _, v := range custom {
+		if v {
+			set++
+		}
+	}
+	if !cfg.ServerType.IsNull() {
+		for name, v := range custom {
+			if v {
+				resp.Diagnostics.AddAttributeError(path.Root(name), "Conflicting server size",
+					fmt.Sprintf("`%s` cannot be combined with `server_type`: size the server with a plan or with a custom spec (`vcpu` + `ram_gb` + `disk_gb`).", name))
+			}
+		}
+		return
+	}
+	if cfg.ServerType.IsUnknown() {
+		return
+	}
+	if set != 3 {
+		resp.Diagnostics.AddError("Missing server size",
+			"Set `server_type` (a plan, GET /server-types) or all of `vcpu`, `ram_gb` and `disk_gb` (a custom spec).")
+	}
+}
+
+// ModifyPlan — disk küçültülemez; hatayı apply yerine plan aşamasında verir.
+func (r *serverResource) ModifyPlan(ctx context.Context, req resource.ModifyPlanRequest, resp *resource.ModifyPlanResponse) {
+	if req.State.Raw.IsNull() || req.Plan.Raw.IsNull() {
+		return
+	}
+	var plan, state serverModel
+	resp.Diagnostics.Append(req.Plan.Get(ctx, &plan)...)
+	resp.Diagnostics.Append(req.State.Get(ctx, &state)...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+	if plan.DiskGb.IsUnknown() || plan.DiskGb.IsNull() || state.DiskGb.IsNull() {
+		return
+	}
+	if plan.DiskGb.ValueInt64() < state.DiskGb.ValueInt64() {
+		resp.Diagnostics.AddAttributeError(path.Root("disk_gb"), "Disk cannot be shrunk",
+			fmt.Sprintf("disk_gb can only grow (current %d GB, planned %d GB).", state.DiskGb.ValueInt64(), plan.DiskGb.ValueInt64()))
+	}
+}
+
+// waitForServerRunning — sunucu `running` olana kadar bekler (volume bağlama gibi işlemler çalışan sunucu ister).
+func waitForServerRunning(ctx context.Context, c *Client, id string, timeout time.Duration) error {
+	deadline := time.Now().Add(timeout)
+	for {
+		var out serverEnvelope
+		if err := c.Get("/servers/"+id, &out); err != nil {
+			return err
+		}
+		if out.Server.Status == "running" {
+			return nil
+		}
+		if time.Now().After(deadline) {
+			return fmt.Errorf("server %s is %q after %s, expected running", id, out.Server.Status, timeout)
+		}
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(c.PollInterval):
+		}
+	}
+}
+
 var (
-	_ resource.Resource                = &serverResource{}
-	_ resource.ResourceWithImportState = &serverResource{}
+	_ resource.Resource                   = &serverResource{}
+	_ resource.ResourceWithImportState    = &serverResource{}
+	_ resource.ResourceWithValidateConfig = &serverResource{}
+	_ resource.ResourceWithModifyPlan     = &serverResource{}
 )
