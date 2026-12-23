@@ -36,6 +36,7 @@ type fakeAPI struct {
 	locations []locationAPI
 	plans     []serverTypeAPI
 	lbTypes   []lbTypeAPI
+	images    []map[string]any
 	servers   map[string]*fakeServer
 	networks  map[string]*networkAPI
 	volumes   map[string]*fakeVolume
@@ -97,6 +98,12 @@ func newFakeAPI(t *testing.T) *fakeAPI {
 			{ID: 11, Name: "TRS-1", VCPU: 1, RAMGb: 2, DiskGb: 40, MonthlyPrice: 1.5},
 			{ID: 12, Name: "TRS-2", VCPU: 2, RAMGb: 4, DiskGb: 80, MonthlyPrice: 3},
 			{ID: 13, Name: "TRS-3", VCPU: 4, RAMGb: 8, DiskGb: 160, MonthlyPrice: 6},
+		},
+		images: []map[string]any{ // GET /images — `value` is the slug a server is created with
+			{"value": "ubuntu-24.04", "family": "Ubuntu", "version": "24.04", "name": "Ubuntu 24.04", "windows": false, "supports_user_data": true},
+			{"value": "debian-12", "family": "Debian", "version": "12", "name": "Debian 12", "windows": false, "supports_user_data": true},
+			{"value": "windows-2022", "family": "Windows", "version": "2022", "name": "Windows 2022", "windows": true, "supports_user_data": false},
+			{"value": "legacy-os-1", "family": "Legacy", "version": "1", "name": "Legacy 1", "windows": false}, // an API that does not report supports_user_data
 		},
 		lbTypes: []lbTypeAPI{
 			{ID: 21, Name: "LB-1", MaxConnections: 10000, ThroughputMbit: 1000, MaxTargets: 3, VCPU: 1, RAMGb: 1, TrafficTb: 20, MonthlyPrice: 2, Currency: "USD"},
@@ -404,6 +411,8 @@ func (f *fakeAPI) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		f.write(w, http.StatusOK, map[string]any{"locations": f.locations, "meta": map[string]any{"total": len(f.locations)}})
 	case "server-types":
 		f.write(w, http.StatusOK, map[string]any{"server_types": f.plans, "meta": map[string]any{"total": len(f.plans)}})
+	case "images":
+		f.write(w, http.StatusOK, map[string]any{"images": f.images, "meta": map[string]any{"total": len(f.images)}})
 	case "load-balancer-types":
 		f.write(w, http.StatusOK, map[string]any{"load_balancer_types": f.lbTypes, "meta": map[string]any{"total": len(f.lbTypes)}})
 	case "projects":
@@ -430,6 +439,11 @@ func (f *fakeAPI) write(w http.ResponseWriter, status int, v any) {
 
 func (f *fakeAPI) writeErr(w http.ResponseWriter, status int, code, msg string) {
 	f.write(w, status, map[string]any{"error": map[string]any{"code": code, "message": msg}})
+}
+
+// writeErrDetails — an error with field details (422 validation_failed: field → messages).
+func (f *fakeAPI) writeErrDetails(w http.ResponseWriter, status int, code, msg string, details map[string]any) {
+	f.write(w, status, map[string]any{"error": map[string]any{"code": code, "message": msg, "details": details}})
 }
 
 // notFound — the API's 404 envelope (code only).
@@ -601,6 +615,17 @@ func (f *fakeAPI) createServer(w http.ResponseWriter, body map[string]any) {
 	firewallID, ok := f.firewallFor(w, body)
 	if !ok {
 		return
+	}
+	// user_data (cloud-init) is checked, never stored and never returned. Only Linux images run it.
+	if ud, _ := body["user_data"].(string); strings.TrimSpace(ud) != "" {
+		for _, im := range f.images {
+			if im["value"] == str(body, "image") && im["supports_user_data"] == false {
+				f.writeErrDetails(w, http.StatusUnprocessableEntity, "validation_failed",
+					"Geçersiz istek: user_data (cloud-init) yalnız Linux imajlarında uygulanır.",
+					map[string]any{"user_data": []string{"user_data (cloud-init) yalnız Linux imajlarında uygulanır."}})
+				return
+			}
+		}
 	}
 	s := &fakeServer{pending: 1}
 	s.api = serverAPI{ID: f.newID(), Name: str(body, "name"), Status: "provisioning", Region: loc.Label, Image: "Ubuntu 24.04 LTS", ProjectID: projectID}

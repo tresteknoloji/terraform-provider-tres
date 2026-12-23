@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.10.0 (2026-12-23)
+
+Needs version 1.14.0 of the Tres API.
+
+### New
+
+- **Cloud-init on servers:** `user_data` on `tres_server` — a `#cloud-config` document or a script
+  starting with `#!` that runs once, when the server is created (Linux images only, up to 256 KB).
+  It is sensitive, and the API neither stores nor returns it: it lives in the Terraform state only.
+  Changing a set value recreates the server (line endings and blank space around the text do not
+  count); removing it, or adding it to an existing or imported server, is only recorded — a warning
+  says that nothing ran. Invalid user data (a tab-indented YAML line, an unsupported format such as
+  `#include`, base64-encoded or unrecognised text, more than 256 KB) and user data on an image
+  without cloud-init are rejected at plan time, before a replacement could destroy the current server.
+
 ## 0.9.0 (2026-12-23)
 
 Needs version 1.13.0 of the Tres API.

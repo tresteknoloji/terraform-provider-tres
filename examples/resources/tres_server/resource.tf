@@ -30,6 +30,15 @@ resource "tres_server" "web" {
   backup_auto      = true
   backup_frequency = "daily"
   backup_retention = 7
+
+  # Cloud-init (optional, Linux images): runs once, at the first boot. Changing it recreates the server.
+  user_data = <<-EOT
+    #cloud-config
+    packages:
+      - nginx
+    runcmd:
+      - systemctl enable --now nginx
+  EOT
 }
 
 # A custom size instead of a plan: set vcpu, ram_gb and disk_gb together (no server_type).
@@ -46,6 +55,10 @@ resource "tres_server" "worker" {
 # `name`, `server_type`, the custom size (`vcpu`, `ram_gb`, `disk_gb`) and `firewall_id` are updated
 # in place (rename / resize / firewall change) — the server is not recreated. Disks only grow: a
 # smaller disk is rejected at plan time. Every other argument forces a new server.
+# `user_data` (cloud-init) runs only when the server is created: changing it recreates the server, while
+# removing it — or adding it to an existing server — changes nothing on the server. Keep a server when
+# its user data changes with `lifecycle { ignore_changes = [user_data] }`. Up to 256 KB: a #cloud-config
+# document or a script starting with #! — e.g. user_data = file("cloud-init.yaml").
 # Without `firewall_id`, Terraform does not manage the firewall: one assigned in the panel stays as it
 # is (`tres_server.<name>.firewall_id` reports it, "" = none); `firewall_id = ""` removes it.
 # Private networks: attach the server with tres_network_attachment.

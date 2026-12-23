@@ -31,6 +31,12 @@ resource "tres_server" "web" {
   ipv4        = true
   project_id  = data.tres_project.app.id
   firewall_id = tres_firewall.web.id # changed in place; "" removes it; left out = not managed
+
+  # Cloud-init (optional, Linux images): runs once at the first boot — changing it recreates the servers.
+  user_data = <<-EOT
+    #cloud-config
+    packages: [nginx]
+  EOT
 }
 
 # A custom size instead of a plan (vcpu + ram_gb + disk_gb) — resized in place, disk grows only.

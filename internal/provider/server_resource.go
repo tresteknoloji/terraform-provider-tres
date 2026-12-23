@@ -39,6 +39,7 @@ type serverModel struct {
 	IPv4         types.Bool    `tfsdk:"ipv4"`
 	IPv6         types.Bool    `tfsdk:"ipv6"`
 	Password     types.String  `tfsdk:"password"`
+	UserData     types.String  `tfsdk:"user_data"` // cloud-init — sent at creation only; the API never returns it
 	ProjectID    types.Int64   `tfsdk:"project_id"`
 	FirewallID   types.String  `tfsdk:"firewall_id"`
 	Status       types.String  `tfsdk:"status"`
@@ -139,7 +140,7 @@ func (r *serverResource) Schema(_ context.Context, _ resource.SchemaRequest, res
 	keepStr := []planmodifier.String{stringplanmodifier.UseStateForUnknown()}
 
 	resp.Schema = schema.Schema{
-		MarkdownDescription: "A **cloud server** (virtual machine). Size it either with a plan (`server_type`) or with a custom size (`vcpu` + `ram_gb` + `disk_gb`). `name`, the plan, the custom size and a configured `firewall_id` are updated **in place** (rename / resize / firewall change — the server is NOT destroyed; the disk only grows). Changing `location`, `image`, `ipv4`, `ipv6`, `ssh_keys`, `password` or a configured `project_id` forces the server to be recreated. Attach the server to private networks with `tres_network_attachment`.",
+		MarkdownDescription: "A **cloud server** (virtual machine). Size it either with a plan (`server_type`) or with a custom size (`vcpu` + `ram_gb` + `disk_gb`). `name`, the plan, the custom size and a configured `firewall_id` are updated **in place** (rename / resize / firewall change — the server is NOT destroyed; the disk only grows). Changing `location`, `image`, `ipv4`, `ipv6`, `ssh_keys`, `password`, a configured `project_id` or a set `user_data` forces the server to be recreated. Run cloud-init at the first boot with `user_data`. Attach the server to private networks with `tres_network_attachment`.",
 		Attributes: map[string]schema.Attribute{
 			"id":   schema.StringAttribute{Computed: true, MarkdownDescription: "Server ID (uuid).", PlanModifiers: keepStr},
 			"name": schema.StringAttribute{Required: true, MarkdownDescription: "Server name (hostname). **Mutable** — a change renames the server in place (no replacement)."},
@@ -192,6 +193,19 @@ func (r *serverResource) Schema(_ context.Context, _ resource.SchemaRequest, res
 				Optional: true, Sensitive: true,
 				MarkdownDescription: "Root password (generated if empty). Changing it **forces a new server**.",
 				PlanModifiers:       adoptStr,
+			},
+			"user_data": schema.StringAttribute{
+				Optional: true, Sensitive: true,
+				MarkdownDescription: "Cloud-init **user data**, run **once** when the server is created (the first boot): a `#cloud-config` YAML document (the header line is optional) or a script that starts with `#!` (run as root). " +
+					"Only Linux images run it (`supports_user_data` in GET `/images`); user data on another image (Windows, FreeBSD, MikroTik, …) is rejected at plan time. " +
+					"At most 256 KB of text; YAML is indented with spaces only (a line that starts with a tab is rejected), and other cloud-init formats (`#include`, `#cloud-boothook`, Jinja templates, MIME multipart) are not supported. " +
+					"Pass plain text, not base64 (no `base64encode`); without the `#cloud-config` header the first line must be a YAML `key:`. " +
+					"Tres does not store it and the API never returns it — it is kept in the Terraform state only (sensitive). " +
+					"Changing a set value **forces a new server** (its disk is wiped); line endings and blank space around the text do not count as a change. " +
+					"Removing it, or adding it to an existing or imported server, is only recorded — nothing runs on the server (a warning says so). " +
+					"To keep a server when its user data changes, add `lifecycle { ignore_changes = [user_data] }`.",
+				PlanModifiers: []planmodifier.String{userDataReplace{}},
+				Validators:    []validator.String{userDataValidator{}},
 			},
 			"project_id": schema.Int64Attribute{
 				Optional: true, Computed: true,
@@ -256,19 +270,60 @@ func (r *serverResource) Configure(_ context.Context, req resource.ConfigureRequ
 //   - location: another region forces a new server; another spelling of the same region does not;
 //   - unchanged plan → the sizes stay as they are (no "(known after apply)" noise on a rename);
 //   - a new plan whose specs equal the current ones → the sizes are known at plan time;
-//   - a disk that would shrink (custom size or a smaller plan) → error at plan time (the API rejects it).
+//   - a disk that would shrink (custom size or a smaller plan) → error at plan time (the API rejects it);
+//   - user_data on an image that does not run cloud-init → error at plan time (see planUserDataImage).
 func (r *serverResource) ModifyPlan(ctx context.Context, req resource.ModifyPlanRequest, resp *resource.ModifyPlanResponse) {
-	if req.Plan.Raw.IsNull() || req.State.Raw.IsNull() {
-		return // destroy or create
+	if req.Plan.Raw.IsNull() {
+		return // destroy
 	}
-	var plan, state, cfg serverModel
+	var plan serverModel
 	resp.Diagnostics.Append(req.Plan.Get(ctx, &plan)...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+	if req.State.Raw.IsNull() {
+		r.planUserDataImage(ctx, plan, true, resp) // create
+		return
+	}
+	var state, cfg serverModel
 	resp.Diagnostics.Append(req.State.Get(ctx, &state)...)
 	resp.Diagnostics.Append(req.Config.Get(ctx, &cfg)...)
 	if resp.Diagnostics.HasError() {
 		return
 	}
 
+	r.modifyUpdatePlan(ctx, req, resp, plan, state, cfg)
+	if !resp.Diagnostics.HasError() {
+		r.planUserDataImage(ctx, plan, serverMayBeRecreated(plan, state, resp), resp)
+	}
+}
+
+// serverMayBeRecreated — whether the planned change may create the server again (and so run its
+// user_data): a replacement found so far, or a change of an argument that forces one. It errs on the side
+// of yes — a false positive only costs one GET /images.
+func serverMayBeRecreated(plan, state serverModel, resp *resource.ModifyPlanResponse) bool {
+	return len(resp.RequiresReplace) > 0 || userDataReplaces(state.UserData, plan.UserData) ||
+		!plan.Image.Equal(state.Image) || !plan.SSHKeys.Equal(state.SSHKeys) ||
+		!plan.IPv4.Equal(state.IPv4) || !plan.IPv6.Equal(state.IPv6) ||
+		!plan.Password.Equal(state.Password) || !plan.ProjectID.Equal(state.ProjectID)
+}
+
+// planUserDataImage — user_data on an image that does not run cloud-init (Windows, FreeBSD, MikroTik, …) is
+// rejected at plan time when the server is going to be created: otherwise a replacement would destroy the
+// current server before the API refuses to create the new one. Best effort — without the image list, or
+// with an API that does not report supports_user_data, the API decides when the server is created.
+func (r *serverResource) planUserDataImage(ctx context.Context, plan serverModel, created bool, resp *resource.ModifyPlanResponse) {
+	if !created || r.client == nil || !userDataSet(plan.UserData) || !known(plan.Image) {
+		return
+	}
+	if supported, found := imageSupportsUserData(ctx, r.client, plan.Image.ValueString()); found && !supported {
+		resp.Diagnostics.AddAttributeError(path.Root("user_data"), "user_data is not supported on this image",
+			fmt.Sprintf("Image %q does not run cloud-init user data — only Linux images do (supports_user_data in GET /images). Remove user_data or choose a Linux image.", plan.Image.ValueString()))
+	}
+}
+
+// modifyUpdatePlan — ModifyPlan for an existing server (location, sizes, disk shrink).
+func (r *serverResource) modifyUpdatePlan(ctx context.Context, req resource.ModifyPlanRequest, resp *resource.ModifyPlanResponse, plan, state, cfg serverModel) {
 	planLocationReplace(ctx, r.client, "location", plan.Location, state.Location, state.Region, req.Private, resp)
 
 	if cfg.ServerType.IsNull() {
@@ -342,6 +397,9 @@ func (r *serverResource) Create(ctx context.Context, req resource.CreateRequest,
 	}
 	if known(plan.Password) && plan.Password.ValueString() != "" {
 		body["password"] = plan.Password.ValueString()
+	}
+	if userDataSet(plan.UserData) { // blank = none
+		body["user_data"] = plan.UserData.ValueString()
 	}
 	if known(plan.ProjectID) {
 		body["project_id"] = plan.ProjectID.ValueInt64()
@@ -496,6 +554,12 @@ func (r *serverResource) Update(ctx context.Context, req resource.UpdateRequest,
 	plan.FirewallID = firewallIDAfterUpdate(cfgFirewall, plannedFirewall, plan.FirewallID)
 	resp.Diagnostics.Append(resp.State.Set(ctx, plan)...)
 	resp.Diagnostics.Append(clearImported(ctx, resp.Private)...)
+
+	// user_data is never sent here: it only runs at creation (a change of a set value replaces the server —
+	// see userDataReplaces). Added to a server that had none, it is recorded only — say so.
+	if !userDataSet(state.UserData) && userDataSet(plan.UserData) {
+		resp.Diagnostics.Append(userDataNotRunWarning(plan.Name.ValueString()))
+	}
 }
 
 // serverUpdateErrorTitle — names what a failed PUT /servers/{id} was changing.

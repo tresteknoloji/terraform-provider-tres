@@ -3,12 +3,12 @@
 page_title: "tres_server Resource - terraform-provider-tres"
 subcategory: ""
 description: |-
-  A cloud server (virtual machine). Size it either with a plan (server_type) or with a custom size (vcpu + ram_gb + disk_gb). name, the plan, the custom size and a configured firewall_id are updated in place (rename / resize / firewall change — the server is NOT destroyed; the disk only grows). Changing location, image, ipv4, ipv6, ssh_keys, password or a configured project_id forces the server to be recreated. Attach the server to private networks with tres_network_attachment.
+  A cloud server (virtual machine). Size it either with a plan (server_type) or with a custom size (vcpu + ram_gb + disk_gb). name, the plan, the custom size and a configured firewall_id are updated in place (rename / resize / firewall change — the server is NOT destroyed; the disk only grows). Changing location, image, ipv4, ipv6, ssh_keys, password, a configured project_id or a set user_data forces the server to be recreated. Run cloud-init at the first boot with user_data. Attach the server to private networks with tres_network_attachment.
 ---
 
 # tres_server (Resource)
 
-A **cloud server** (virtual machine). Size it either with a plan (`server_type`) or with a custom size (`vcpu` + `ram_gb` + `disk_gb`). `name`, the plan, the custom size and a configured `firewall_id` are updated **in place** (rename / resize / firewall change — the server is NOT destroyed; the disk only grows). Changing `location`, `image`, `ipv4`, `ipv6`, `ssh_keys`, `password` or a configured `project_id` forces the server to be recreated. Attach the server to private networks with `tres_network_attachment`.
+A **cloud server** (virtual machine). Size it either with a plan (`server_type`) or with a custom size (`vcpu` + `ram_gb` + `disk_gb`). `name`, the plan, the custom size and a configured `firewall_id` are updated **in place** (rename / resize / firewall change — the server is NOT destroyed; the disk only grows). Changing `location`, `image`, `ipv4`, `ipv6`, `ssh_keys`, `password`, a configured `project_id` or a set `user_data` forces the server to be recreated. Run cloud-init at the first boot with `user_data`. Attach the server to private networks with `tres_network_attachment`.
 
 ## Example Usage
 
@@ -45,6 +45,15 @@ resource "tres_server" "web" {
   backup_auto      = true
   backup_frequency = "daily"
   backup_retention = 7
+
+  # Cloud-init (optional, Linux images): runs once, at the first boot. Changing it recreates the server.
+  user_data = <<-EOT
+    #cloud-config
+    packages:
+      - nginx
+    runcmd:
+      - systemctl enable --now nginx
+  EOT
 }
 
 # A custom size instead of a plan: set vcpu, ram_gb and disk_gb together (no server_type).
@@ -61,6 +70,10 @@ resource "tres_server" "worker" {
 # `name`, `server_type`, the custom size (`vcpu`, `ram_gb`, `disk_gb`) and `firewall_id` are updated
 # in place (rename / resize / firewall change) — the server is not recreated. Disks only grow: a
 # smaller disk is rejected at plan time. Every other argument forces a new server.
+# `user_data` (cloud-init) runs only when the server is created: changing it recreates the server, while
+# removing it — or adding it to an existing server — changes nothing on the server. Keep a server when
+# its user data changes with `lifecycle { ignore_changes = [user_data] }`. Up to 256 KB: a #cloud-config
+# document or a script starting with #! — e.g. user_data = file("cloud-init.yaml").
 # Without `firewall_id`, Terraform does not manage the firewall: one assigned in the panel stays as it
 # is (`tres_server.<name>.firewall_id` reports it, "" = none); `firewall_id = ""` removes it.
 # Private networks: attach the server with tres_network_attachment.
@@ -93,6 +106,7 @@ output "web_ipv4" {
 - `ram_gb` (Number) Custom size: memory in whole GB (1–256). **Mutable** (in-place resize). With `server_type` it is read from the plan.
 - `server_type` (String) Plan name (e.g. `TRS-1`, GET `/server-types` or the `tres_server_type` data source). **Mutable** — a change **resizes** the server in place (a brief migration may occur). Set either `server_type` or a custom size (`vcpu` + `ram_gb` + `disk_gb`), not both. A plan whose disk is smaller than the server's current disk is rejected at plan time (disks cannot shrink).
 - `ssh_keys` (List of String) SSH key IDs (use `tres_ssh_key.id`). Keys are installed at creation — changing the list **forces a new server**.
+- `user_data` (String, Sensitive) Cloud-init **user data**, run **once** when the server is created (the first boot): a `#cloud-config` YAML document (the header line is optional) or a script that starts with `#!` (run as root). Only Linux images run it (`supports_user_data` in GET `/images`); user data on another image (Windows, FreeBSD, MikroTik, …) is rejected at plan time. At most 256 KB of text; YAML is indented with spaces only (a line that starts with a tab is rejected), and other cloud-init formats (`#include`, `#cloud-boothook`, Jinja templates, MIME multipart) are not supported. Pass plain text, not base64 (no `base64encode`); without the `#cloud-config` header the first line must be a YAML `key:`. Tres does not store it and the API never returns it — it is kept in the Terraform state only (sensitive). Changing a set value **forces a new server** (its disk is wiped); line endings and blank space around the text do not count as a change. Removing it, or adding it to an existing or imported server, is only recorded — nothing runs on the server (a warning says so). To keep a server when its user data changes, add `lifecycle { ignore_changes = [user_data] }`.
 - `vcpu` (Number) Custom size: number of vCPUs (1–64). Set together with `ram_gb` and `disk_gb` instead of `server_type`; **mutable** (in-place resize). With `server_type` it is read from the plan.
 
 ### Read-Only
