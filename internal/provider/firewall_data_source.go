@@ -5,6 +5,7 @@ import (
 
 	"github.com/hashicorp/terraform-plugin-framework/datasource"
 	"github.com/hashicorp/terraform-plugin-framework/datasource/schema"
+	"github.com/hashicorp/terraform-plugin-framework/diag"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 )
 
@@ -13,9 +14,11 @@ type firewallDataSource struct{ client *Client }
 func NewFirewallDataSource() datasource.DataSource { return &firewallDataSource{} }
 
 type firewallDSModel struct {
-	ID          types.String `tfsdk:"id"`
-	Name        types.String `tfsdk:"name"`
-	Description types.String `tfsdk:"description"`
+	ID              types.String `tfsdk:"id"`
+	Name            types.String `tfsdk:"name"`
+	Description     types.String `tfsdk:"description"`
+	ServerIDs       types.List   `tfsdk:"server_ids"`
+	LoadBalancerIDs types.List   `tfsdk:"load_balancer_ids"`
 }
 
 func (d *firewallDataSource) Metadata(_ context.Context, req datasource.MetadataRequest, resp *datasource.MetadataResponse) {
@@ -24,11 +27,16 @@ func (d *firewallDataSource) Metadata(_ context.Context, req datasource.Metadata
 
 func (d *firewallDataSource) Schema(_ context.Context, _ datasource.SchemaRequest, resp *datasource.SchemaResponse) {
 	resp.Schema = schema.Schema{
-		MarkdownDescription: "Reads an existing **firewall** by its ID — use it to reference the firewall or inspect one before an import. (Rules are managed on the `tres_firewall` resource.)",
+		MarkdownDescription: "Reads an existing **firewall** by its ID — use it to reference the firewall (e.g. in `firewall_id` of a server or load balancer), to see where it is applied, or to inspect one before an import. (Rules are managed on the `tres_firewall` resource.)",
 		Attributes: map[string]schema.Attribute{
 			"id":          schema.StringAttribute{Required: true, MarkdownDescription: "Firewall ID (uuid)."},
 			"name":        schema.StringAttribute{Computed: true, MarkdownDescription: "Name."},
 			"description": schema.StringAttribute{Computed: true, MarkdownDescription: "Description."},
+			"server_ids":  schema.ListAttribute{Computed: true, ElementType: types.StringType, MarkdownDescription: "IDs of the servers the firewall is applied to."},
+			"load_balancer_ids": schema.ListAttribute{
+				Computed: true, ElementType: types.StringType,
+				MarkdownDescription: "IDs of the load balancers the firewall is applied to.",
+			},
 		},
 	}
 }
@@ -54,6 +62,14 @@ func (d *firewallDataSource) Read(ctx context.Context, req datasource.ReadReques
 	f := out.Firewall
 	cfg.Name = types.StringValue(f.Name)
 	cfg.Description = types.StringValue(f.Description)
+	var diags diag.Diagnostics
+	cfg.ServerIDs, diags = stringListValue(f.ServerIDs)
+	resp.Diagnostics.Append(diags...)
+	cfg.LoadBalancerIDs, diags = stringListValue(f.LoadBalancerIDs)
+	resp.Diagnostics.Append(diags...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
 	resp.Diagnostics.Append(resp.State.Set(ctx, cfg)...)
 }
 

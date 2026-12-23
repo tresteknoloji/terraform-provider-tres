@@ -3,12 +3,15 @@
 page_title: "tres_load_balancer Resource - terraform-provider-tres"
 subcategory: ""
 description: |-
-  A load balancer — a managed, dual-stack (IPv4 + IPv6) L4/L7 load balancer at a flat monthly price. Add listeners (tres_load_balancer_listener), backends (tres_load_balancer_target) and TLS certificates (tres_load_balancer_certificate) as separate resources. The load balancer itself has no in-place updates: changing any argument forces a new one (with a new IP address). terraform apply waits until it is active.
+  A load balancer — a managed, dual-stack (IPv4 + IPv6) L4/L7 load balancer at a flat monthly price. Add listeners (tres_load_balancer_listener), backends (tres_load_balancer_target) and TLS certificates (tres_load_balancer_certificate) as separate resources. name and a configured firewall_id are updated in place; changing the type, the location (another region) or the algorithm forces a new load balancer (with a new IP address). terraform apply waits until it is active.
+  Firewall. Only the listener ports of a load balancer are ever reachable — every other port is always closed. Without a firewall the listener ports are open to everyone. With a tres_firewall, its rules decide who may reach the listeners; they are applied to the listener ports only, in priority order: an allow rule for tcp opens the listener ports within its port (or range) to its source, an allow rule for any opens every listener port to its source, allow icmp permits ping, udp rules are ignored (load balancers listen on TCP) and deny rules apply as they are. Unlike on a server, traffic that matches no rule is denied.
 ---
 
 # tres_load_balancer (Resource)
 
-A **load balancer** — a managed, dual-stack (IPv4 + IPv6) L4/L7 load balancer at a flat monthly price. Add listeners (`tres_load_balancer_listener`), backends (`tres_load_balancer_target`) and TLS certificates (`tres_load_balancer_certificate`) as separate resources. The load balancer itself has no in-place updates: changing any argument forces a new one (with a new IP address). `terraform apply` waits until it is `active`.
+A **load balancer** — a managed, dual-stack (IPv4 + IPv6) L4/L7 load balancer at a flat monthly price. Add listeners (`tres_load_balancer_listener`), backends (`tres_load_balancer_target`) and TLS certificates (`tres_load_balancer_certificate`) as separate resources. `name` and a configured `firewall_id` are updated **in place**; changing the type, the location (another region) or the algorithm forces a new load balancer (with a new IP address). `terraform apply` waits until it is `active`.
+
+**Firewall.** Only the listener ports of a load balancer are ever reachable — every other port is always closed. Without a firewall the listener ports are open to everyone. With a `tres_firewall`, its rules decide who may reach the listeners; they are applied to the listener ports only, in priority order: an `allow` rule for `tcp` opens the listener ports within its `port` (or range) to its `source`, an `allow` rule for `any` opens every listener port to its `source`, `allow` `icmp` permits ping, `udp` rules are ignored (load balancers listen on TCP) and `deny` rules apply as they are. Unlike on a server, traffic that matches no rule is **denied**.
 
 ## Example Usage
 
@@ -17,17 +20,27 @@ data "tres_load_balancer_type" "small" {
   name = "LB-1" # plan name (GET /api/v1/load-balancer-types)
 }
 
+# Who may reach the listeners. Only the listener ports are ever open; without a firewall they are open
+# to everyone. With one, its rules apply to the listener ports only, and unmatched traffic is denied.
+resource "tres_firewall" "office" {
+  name = "office-only"
+  rule = [
+    { protocol = "tcp", port = "443", source = "203.0.113.0/24" }, # HTTPS from the office range
+  ]
+}
+
 resource "tres_load_balancer" "web" {
   name               = "web"
   load_balancer_type = data.tres_load_balancer_type.small.name
-  location           = "tr-ist-1"    # region name/slug (GET /api/v1/locations)
-  algorithm          = "round_robin" # or "leastconn", or "source" (client-IP affinity)
+  location           = "tr-ist-1"              # region name/slug (GET /api/v1/locations)
+  algorithm          = "round_robin"           # or "leastconn", or "source" (client-IP affinity)
+  firewall_id        = tres_firewall.office.id # "" removes it; left out = not managed by Terraform
 }
 
 # Listeners, targets and TLS certificates are separate resources:
 # tres_load_balancer_listener, tres_load_balancer_target and tres_load_balancer_certificate.
-# The load balancer itself is not updated in place — changing an argument creates a new one
-# (with a new IP address).
+# `name` and `firewall_id` are updated in place; changing the type, region or algorithm creates a
+# new load balancer (with a new IP address).
 
 output "lb_ipv4" {
   value = tres_load_balancer.web.ipv4_address
@@ -45,11 +58,12 @@ output "lb_ipv6" {
 
 - `load_balancer_type` (String) Plan name, e.g. `LB-1` (GET `/load-balancer-types` or the `tres_load_balancer_type` data source). Changing it **forces a new load balancer**.
 - `location` (String) Region name/slug, e.g. `tr-ist-1` (GET `/locations`). Moving to another region **forces a new load balancer**; another spelling of the same region does not.
-- `name` (String) Display name. Changing it **forces a new load balancer**.
+- `name` (String) Display name. **Mutable** — renamed in place.
 
 ### Optional
 
 - `algorithm` (String) Balancing algorithm: `round_robin` (default), `leastconn` or `source` (client-IP affinity). Changing it **forces a new load balancer**.
+- `firewall_id` (String) The firewall that decides who may reach the listener ports — see **Firewall** above. Set it to a `tres_firewall` ID (`tres_firewall.<name>.id`) to apply that firewall — at creation, or **in place** later. Set it to `""` to remove the firewall: the listener ports are open to everyone again (one assigned outside Terraform afterwards then shows up as a change). **Left out**, Terraform does not manage the firewall: whatever is applied — e.g. assigned in the panel — stays as it is and is only reported here (`""` = none); a load balancer Terraform creates (or recreates) then starts without one.
 - `project_id` (Number) Project ID (integer — see the `tres_project` data source to look one up by name or by the uuid shown in the panel). Defaults to the account's default project; the project actually used is always reported here. A resource cannot be moved between projects: changing a configured value forces a new resource.
 
 ### Read-Only

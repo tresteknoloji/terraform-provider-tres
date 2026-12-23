@@ -36,6 +36,7 @@ output "listener_ids" {
 - `certificates` (Attributes List) TLS certificates. `id` is the `terraform import` ID of `tres_load_balancer_certificate`. (see [below for nested schema](#nestedatt--certificates))
 - `created` (String) Creation timestamp.
 - `currency` (String) Currency.
+- `firewall_id` (String) ID of the firewall that decides who may reach the listener ports (null = the listener ports are open to everyone).
 - `ipv4_address` (String) Public IPv4 address.
 - `ipv6_address` (String) Public IPv6 address.
 - `listeners` (Attributes List) Listeners. `id` is the `terraform import` ID of `tres_load_balancer_listener`. (see [below for nested schema](#nestedatt--listeners))

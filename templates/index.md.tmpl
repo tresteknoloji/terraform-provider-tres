@@ -63,13 +63,16 @@ recreate the resource. `terraform plan` always tells you which: in place (`~`) o
 | Resource / argument | Change behavior |
 |---|---|
 | `tres_server.name` | In place — renames the server |
+| `tres_server.firewall_id` | In place — a firewall ID applies it, `""` removes it; left out, the firewall is not managed (one assigned in the panel stays) |
 | `tres_server.server_type`, or the custom size `vcpu` / `ram_gb` / `disk_gb` | In place — resizes the server; the disk only grows (a smaller disk is rejected at plan time) |
 | `tres_server.location`, `image`, `ssh_keys`, `password`, `ipv4`, `ipv6` | Forces a new server |
 | `tres_volume.size_gb` | In place — grows only |
 | `tres_volume_attachment.server_id` / `volume_id` | Moves the volume — detach + attach |
+| `tres_network_attachment` (any argument) | Detach + attach again (with the new address) |
 | `tres_database` size, backups and `allowed_ips` · `tres_kubernetes` worker count and autoscaling | In place |
 | `tres_firewall` rules · `tres_floating_ip` server and `rdns` | In place |
-| `tres_load_balancer` (any argument) | Forces a new load balancer, with a new IP address |
+| `tres_load_balancer.name` / `firewall_id` | In place (`firewall_id` as on a server) |
+| `tres_load_balancer.load_balancer_type`, `location` (another region), `algorithm` | Forces a new load balancer, with a new IP address |
 | `tres_load_balancer_listener` / `_target` / `_certificate` (any argument) | Forces a new listener / target / certificate on the same load balancer |
 | `project_id` (when configured) | Forces a new resource |
 | `location` spelled differently (slug ↔ name, e.g. `tr-ist-1` ↔ `İstanbul`) on a server or load balancer | No change — the same region |
@@ -82,7 +85,8 @@ an object's attributes first. Arguments the API does not return (an image slug, 
 keys, certificate PEMs) are taken from your configuration on the first apply after the import,
 without recreating the resource. Sub-resources of a load balancer are imported as
 `<load_balancer_id>/<listener_id | target_id | certificate_id>`; a volume attachment as
-`<volume_id>/<server_id>`. See the import example on each resource's page.
+`<volume_id>/<server_id>`, a network attachment as `<network_id>/<server_id>`. See the import
+example on each resource's page.
 
 ## Errors and retries
 
@@ -100,15 +104,16 @@ state. A server suspended by Tres can still be read, but every change is refused
 | resource | `tres_server` | Cloud server — a plan or a custom size; in-place rename / resize |
 | resource | `tres_volume` | Block volume — independent disk (`size_gb` grows in place) |
 | resource | `tres_volume_attachment` | Attaches a volume to a server (hot-plug) |
-| resource | `tres_load_balancer` | Managed load balancer (IPv4 + IPv6, flat price) |
+| resource | `tres_load_balancer` | Managed load balancer (IPv4 + IPv6, flat price; optional firewall for the listener ports) |
 | resource | `tres_load_balancer_listener` | Port + protocol (`tcp` / `http` / `https`) of a load balancer |
 | resource | `tres_load_balancer_target` | Backend of a load balancer — a server or an IP address |
 | resource | `tres_load_balancer_certificate` | TLS certificate for `https` listeners |
 | resource | `tres_ssh_key` | SSH key |
 | resource | `tres_floating_ip` | Portable IP (attach with `server`, reverse DNS via `rdns`) |
-| resource | `tres_firewall` | Firewall group with a list of `rule` objects |
+| resource | `tres_firewall` | Firewall group with a list of `rule` objects — applied with `firewall_id` on servers and load balancers |
 | resource | `tres_snapshot` | Server snapshot |
 | resource | `tres_network` | Private network (VPC) |
+| resource | `tres_network_attachment` | Attaches a server to a private network (automatic or fixed private IP) |
 | resource | `tres_database` | Managed database — MySQL / PostgreSQL / Valkey / MongoDB |
 | resource | `tres_kubernetes` | Managed Kubernetes cluster |
 | resource | `tres_bucket` | S3-compatible object-storage bucket |

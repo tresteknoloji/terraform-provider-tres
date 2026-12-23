@@ -7,6 +7,7 @@ import (
 
 	"github.com/hashicorp/terraform-plugin-framework-validators/int64validator"
 	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
+	"github.com/hashicorp/terraform-plugin-framework/diag"
 	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
@@ -22,10 +23,12 @@ type firewallResource struct{ client *Client }
 func NewFirewallResource() resource.Resource { return &firewallResource{} }
 
 type firewallModel struct {
-	ID          types.String        `tfsdk:"id"`
-	Name        types.String        `tfsdk:"name"`
-	Description types.String        `tfsdk:"description"`
-	Rules       []firewallRuleModel `tfsdk:"rule"`
+	ID              types.String        `tfsdk:"id"`
+	Name            types.String        `tfsdk:"name"`
+	Description     types.String        `tfsdk:"description"`
+	Rules           []firewallRuleModel `tfsdk:"rule"`
+	ServerIDs       types.List          `tfsdk:"server_ids"`
+	LoadBalancerIDs types.List          `tfsdk:"load_balancer_ids"`
 }
 
 type firewallRuleModel struct {
@@ -37,10 +40,12 @@ type firewallRuleModel struct {
 }
 
 type firewallAPI struct {
-	ID          string            `json:"id"`
-	Name        string            `json:"name"`
-	Description string            `json:"description"`
-	RuleSet     []firewallRuleAPI `json:"rule_set"`
+	ID              string            `json:"id"`
+	Name            string            `json:"name"`
+	Description     string            `json:"description"`
+	RuleSet         []firewallRuleAPI `json:"rule_set"`
+	ServerIDs       []string          `json:"server_ids"`        // servers the firewall is applied to
+	LoadBalancerIDs []string          `json:"load_balancer_ids"` // load balancers the firewall is applied to
 }
 
 type firewallRuleAPI struct {
@@ -61,11 +66,19 @@ func (r *firewallResource) Metadata(_ context.Context, req resource.MetadataRequ
 
 func (r *firewallResource) Schema(_ context.Context, _ resource.SchemaRequest, resp *resource.SchemaResponse) {
 	resp.Schema = schema.Schema{
-		MarkdownDescription: "Firewall group — an inbound rule set (assign it to servers in the panel). Rules are evaluated by `priority`, lowest first. **Traffic that matches no rule is allowed**: to let through only what the rules allow, end the list with a `deny` rule for protocol `any` from `0.0.0.0/0` at priority `9999` (see the example).",
+		MarkdownDescription: "Firewall group — an inbound rule set. Apply it with `firewall_id` on a `tres_server` or a `tres_load_balancer` (or in the panel); one firewall can serve many servers and load balancers, and a rule change applies to all of them. Rules are evaluated by `priority`, lowest first. On a server, **traffic that matches no rule is allowed**: to let through only what the rules allow, end the list with a `deny` rule for protocol `any` from `0.0.0.0/0` at priority `9999` (see the example). On a load balancer the rules only decide who may reach its listener ports, and unmatched traffic is denied — see `tres_load_balancer`.",
 		Attributes: map[string]schema.Attribute{
 			"id":          schema.StringAttribute{Computed: true, PlanModifiers: []planmodifier.String{stringplanmodifier.UseStateForUnknown()}},
 			"name":        schema.StringAttribute{Required: true},
 			"description": schema.StringAttribute{Optional: true},
+			"server_ids": schema.ListAttribute{
+				Computed: true, ElementType: types.StringType,
+				MarkdownDescription: "IDs of the servers the firewall is applied to (however it was applied — `tres_server.firewall_id`, the panel or the API). Refreshed on every read.",
+			},
+			"load_balancer_ids": schema.ListAttribute{
+				Computed: true, ElementType: types.StringType,
+				MarkdownDescription: "IDs of the load balancers the firewall is applied to. Refreshed on every read.",
+			},
 			"rule": schema.ListNestedAttribute{
 				Optional:            true,
 				MarkdownDescription: "Inbound traffic rules — a list of objects (`rule = [{ ... }, { ... }]`).",
@@ -144,7 +157,7 @@ func (r *firewallResource) Create(ctx context.Context, req resource.CreateReques
 		resp.Diagnostics.AddError("Güvenlik duvarı oluşturulamadı", err.Error())
 		return
 	}
-	r.apply(&plan, out.Firewall)
+	resp.Diagnostics.Append(r.apply(&plan, out.Firewall)...)
 	resp.Diagnostics.Append(resp.State.Set(ctx, plan)...)
 }
 
@@ -159,7 +172,7 @@ func (r *firewallResource) Read(ctx context.Context, req resource.ReadRequest, r
 		handleReadError(ctx, resp, err, "Firewall")
 		return
 	}
-	r.apply(&state, out.Firewall)
+	resp.Diagnostics.Append(r.apply(&state, out.Firewall)...)
 	resp.Diagnostics.Append(resp.State.Set(ctx, state)...)
 }
 
@@ -174,7 +187,7 @@ func (r *firewallResource) Update(ctx context.Context, req resource.UpdateReques
 		resp.Diagnostics.AddError("Güvenlik duvarı güncellenemedi", err.Error())
 		return
 	}
-	r.apply(&plan, out.Firewall)
+	resp.Diagnostics.Append(r.apply(&plan, out.Firewall)...)
 	resp.Diagnostics.Append(resp.State.Set(ctx, plan)...)
 }
 
@@ -212,7 +225,7 @@ func (r *firewallResource) write(ctx context.Context, create bool, endpoint stri
 	return out, r.client.Put(ctx, endpoint, body, &out)
 }
 
-func (r *firewallResource) apply(m *firewallModel, api firewallAPI) {
+func (r *firewallResource) apply(m *firewallModel, api firewallAPI) diag.Diagnostics {
 	m.ID = types.StringValue(api.ID)
 	m.Name = types.StringValue(api.Name)
 	if api.Description == "" {
@@ -230,7 +243,56 @@ func (r *firewallResource) apply(m *firewallModel, api firewallAPI) {
 			Priority: types.Int64Value(rl.Priority),
 		})
 	}
-	m.Rules = rules
+	m.Rules = keepRuleOrder(m.Rules, rules) // m.Rules: the planned (Create/Update) or prior (Read) rules
+	var diags, d diag.Diagnostics
+	m.ServerIDs, d = stringListValue(api.ServerIDs)
+	diags.Append(d...)
+	m.LoadBalancerIDs, d = stringListValue(api.LoadBalancerIDs)
+	diags.Append(d...)
+	return diags
+}
+
+// keepRuleOrder — the API returns the rules sorted by priority, which need not be the order in which the
+// configuration lists them. When the API's rules are the same rules as the planned (or prior) ones — the
+// same multiset, in any order — the planned order is kept (with the API's values, e.g. the priorities it
+// assigned); this also keeps "no rule argument" (null) apart from an empty list. Otherwise — other rules,
+// e.g. after a change outside Terraform — the API's list is used as it is, and the difference is drift.
+func keepRuleOrder(want, got []firewallRuleModel) []firewallRuleModel {
+	if len(want) != len(got) {
+		return got
+	}
+	if len(got) == 0 {
+		return want
+	}
+	out := make([]firewallRuleModel, len(want))
+	used := make([]bool, len(got))
+	// Rules with a known priority must match exactly; they are matched first, so that the rules whose
+	// priority the API assigns (unknown in the plan) cannot take their counterparts.
+	for _, autoPriority := range []bool{false, true} {
+		for i, w := range want {
+			if w.Priority.IsUnknown() != autoPriority {
+				continue
+			}
+			j := 0
+			for ; j < len(got); j++ {
+				if !used[j] && sameRule(w, got[j]) {
+					break
+				}
+			}
+			if j == len(got) {
+				return got
+			}
+			used[j], out[i] = true, got[j]
+		}
+	}
+	return out
+}
+
+// sameRule — w (planned / prior) and g (from the API) are the same rule; an unknown planned priority
+// (assigned by the API) matches any priority.
+func sameRule(w, g firewallRuleModel) bool {
+	return w.Action.Equal(g.Action) && w.Protocol.Equal(g.Protocol) && w.Port.Equal(g.Port) && w.Source.Equal(g.Source) &&
+		(w.Priority.IsUnknown() || w.Priority.Equal(g.Priority))
 }
 
 var (

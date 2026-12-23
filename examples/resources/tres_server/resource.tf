@@ -7,6 +7,15 @@ data "tres_project" "web" {
   name = "Web" # optional — without project_id the account's default project is used
 }
 
+resource "tres_firewall" "web" {
+  name = "web"
+  rule = [
+    { protocol = "tcp", port = "443" },
+    { protocol = "tcp", port = "22", source = "203.0.113.0/24" },
+    { action = "deny", protocol = "any", source = "0.0.0.0/0", priority = 9999 },
+  ]
+}
+
 resource "tres_server" "web" {
   name        = "web-01"
   location    = "tr-ist-1"     # region name/slug  (GET /api/v1/locations)
@@ -15,6 +24,7 @@ resource "tres_server" "web" {
   ssh_keys    = [tres_ssh_key.default.id]
   ipv4        = true
   project_id  = data.tres_project.web.id
+  firewall_id = tres_firewall.web.id # optional — changed in place; "" removes the firewall
 
   # Automatic off-site backups (optional): daily/weekly, keeping the newest N.
   backup_auto      = true
@@ -33,9 +43,12 @@ resource "tres_server" "worker" {
   ssh_keys = [tres_ssh_key.default.id]
 }
 
-# `name`, `server_type` and the custom size (`vcpu`, `ram_gb`, `disk_gb`) are updated in place
-# (rename / resize) — the server is not recreated. Disks only grow: a smaller disk is rejected at
-# plan time. Every other argument forces a new server.
+# `name`, `server_type`, the custom size (`vcpu`, `ram_gb`, `disk_gb`) and `firewall_id` are updated
+# in place (rename / resize / firewall change) — the server is not recreated. Disks only grow: a
+# smaller disk is rejected at plan time. Every other argument forces a new server.
+# Without `firewall_id`, Terraform does not manage the firewall: one assigned in the panel stays as it
+# is (`tres_server.<name>.firewall_id` reports it, "" = none); `firewall_id = ""` removes it.
+# Private networks: attach the server with tres_network_attachment.
 
 output "web_ipv4" {
   value = tres_server.web.ipv4_address

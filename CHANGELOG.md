@@ -1,5 +1,45 @@
 # Changelog
 
+## 0.9.0 (2026-12-23)
+
+Needs version 1.13.0 of the Tres API.
+
+### New
+
+- **`tres_network_attachment`:** attach servers to private networks (`tres_network`) with Terraform —
+  an automatic private address or a fixed `ip` inside the network's range. A new server is attached
+  as soon as it has finished provisioning; destroy detaches it. Import as
+  `<network_id>/<server_id>`. An attachment made outside Terraform (e.g. in the panel) is adopted
+  instead of failing.
+- **Firewalls on servers:** `firewall_id` on `tres_server` — a `tres_firewall` ID applies that
+  firewall (right after the server is created, or in place later — the server is never recreated);
+  `""` removes the firewall. Left out, Terraform does not manage the firewall: one assigned in the
+  panel stays as it is and is only reported (`""` = none), so upgrading changes nothing.
+- **Firewalls on load balancers:** `firewall_id` on `tres_load_balancer` decides who may reach the
+  listener ports — set, removed (`""`) and left out the same way as on a server. Only the listener
+  ports are ever open; without a firewall they are open to everyone; with one, its rules apply to the
+  listener ports only and unmatched traffic is denied.
+- New computed attributes: `networks` on `tres_server` (network, private IP, status), `servers` on
+  `tres_network`, `server_ids` and `load_balancer_ids` on `tres_firewall` (where it is applied) —
+  also on the matching data sources, together with `firewall_id` on `data.tres_server` and
+  `data.tres_load_balancer`.
+
+### Changed
+
+- `tres_load_balancer.name` is updated in place (it used to force a new load balancer, with a new IP
+  address).
+- `tres_firewall` and the examples no longer say to assign firewalls in the panel.
+- A `tres_network` that still has servers attached is not deleted (the API answers
+  `409 network_in_use`); the error says to detach them first — with `tres_network_attachment`,
+  Terraform detaches them before it deletes the network.
+
+### Fixed
+
+- `tres_firewall`: rules listed in another order than their priorities no longer fail with
+  "Provider produced inconsistent result after apply" (the API returns them sorted by priority); the
+  configured order is kept as long as the rules are the same. A firewall without a `rule` argument no
+  longer fails the same way.
+
 ## 0.8.0 (2026-12-23)
 
 ### New

@@ -3,12 +3,12 @@
 page_title: "tres_server Resource - terraform-provider-tres"
 subcategory: ""
 description: |-
-  A cloud server (virtual machine). Size it either with a plan (server_type) or with a custom size (vcpu + ram_gb + disk_gb). name, the plan and the custom size are updated in place (rename / resize — the server is NOT destroyed; the disk only grows). Changing location, image, ipv4, ipv6, ssh_keys, password or a configured project_id forces the server to be recreated.
+  A cloud server (virtual machine). Size it either with a plan (server_type) or with a custom size (vcpu + ram_gb + disk_gb). name, the plan, the custom size and a configured firewall_id are updated in place (rename / resize / firewall change — the server is NOT destroyed; the disk only grows). Changing location, image, ipv4, ipv6, ssh_keys, password or a configured project_id forces the server to be recreated. Attach the server to private networks with tres_network_attachment.
 ---
 
 # tres_server (Resource)
 
-A **cloud server** (virtual machine). Size it either with a plan (`server_type`) or with a custom size (`vcpu` + `ram_gb` + `disk_gb`). `name`, the plan and the custom size are updated **in place** (rename / resize — the server is NOT destroyed; the disk only grows). Changing `location`, `image`, `ipv4`, `ipv6`, `ssh_keys`, `password` or a configured `project_id` forces the server to be recreated.
+A **cloud server** (virtual machine). Size it either with a plan (`server_type`) or with a custom size (`vcpu` + `ram_gb` + `disk_gb`). `name`, the plan, the custom size and a configured `firewall_id` are updated **in place** (rename / resize / firewall change — the server is NOT destroyed; the disk only grows). Changing `location`, `image`, `ipv4`, `ipv6`, `ssh_keys`, `password` or a configured `project_id` forces the server to be recreated. Attach the server to private networks with `tres_network_attachment`.
 
 ## Example Usage
 
@@ -22,6 +22,15 @@ data "tres_project" "web" {
   name = "Web" # optional — without project_id the account's default project is used
 }
 
+resource "tres_firewall" "web" {
+  name = "web"
+  rule = [
+    { protocol = "tcp", port = "443" },
+    { protocol = "tcp", port = "22", source = "203.0.113.0/24" },
+    { action = "deny", protocol = "any", source = "0.0.0.0/0", priority = 9999 },
+  ]
+}
+
 resource "tres_server" "web" {
   name        = "web-01"
   location    = "tr-ist-1"     # region name/slug  (GET /api/v1/locations)
@@ -30,6 +39,7 @@ resource "tres_server" "web" {
   ssh_keys    = [tres_ssh_key.default.id]
   ipv4        = true
   project_id  = data.tres_project.web.id
+  firewall_id = tres_firewall.web.id # optional — changed in place; "" removes the firewall
 
   # Automatic off-site backups (optional): daily/weekly, keeping the newest N.
   backup_auto      = true
@@ -48,9 +58,12 @@ resource "tres_server" "worker" {
   ssh_keys = [tres_ssh_key.default.id]
 }
 
-# `name`, `server_type` and the custom size (`vcpu`, `ram_gb`, `disk_gb`) are updated in place
-# (rename / resize) — the server is not recreated. Disks only grow: a smaller disk is rejected at
-# plan time. Every other argument forces a new server.
+# `name`, `server_type`, the custom size (`vcpu`, `ram_gb`, `disk_gb`) and `firewall_id` are updated
+# in place (rename / resize / firewall change) — the server is not recreated. Disks only grow: a
+# smaller disk is rejected at plan time. Every other argument forces a new server.
+# Without `firewall_id`, Terraform does not manage the firewall: one assigned in the panel stays as it
+# is (`tres_server.<name>.firewall_id` reports it, "" = none); `firewall_id = ""` removes it.
+# Private networks: attach the server with tres_network_attachment.
 
 output "web_ipv4" {
   value = tres_server.web.ipv4_address
@@ -72,6 +85,7 @@ output "web_ipv4" {
 - `backup_frequency` (String) Automatic backup frequency: `daily` or `weekly` (default `daily`). Applies when `backup_auto = true`.
 - `backup_retention` (Number) How many automatic backups to keep — newest N, older pruned (default `7`). Applies when `backup_auto = true`.
 - `disk_gb` (Number) Custom size: disk in GB (20–1024). **Mutable, grow only** — a value smaller than the current disk is rejected at plan time. With `server_type` it is read from the plan.
+- `firewall_id` (String) The firewall of the server. Set it to a `tres_firewall` ID (`tres_firewall.<name>.id`) to apply that firewall — right after the server is created, or **in place** later (the server is not recreated). Set it to `""` to remove the firewall (one assigned outside Terraform afterwards then shows up as a change). **Left out**, Terraform does not manage the firewall: whatever is applied — e.g. assigned in the panel — stays as it is and is only reported here (`""` = none); a server Terraform creates (or recreates) then starts without one. On a server, traffic that matches no rule is allowed — see `tres_firewall`.
 - `ipv4` (Boolean) Attach a primary IPv4 address (default `true`). Changing it **forces a new server**.
 - `ipv6` (Boolean) Attach an IPv6 address (default `false`). Changing it **forces a new server**.
 - `password` (String, Sensitive) Root password (generated if empty). Changing it **forces a new server**.
@@ -87,9 +101,20 @@ output "web_ipv4" {
 - `ipv4_address` (String) Primary IPv4 address (empty if `ipv4 = false`).
 - `ipv6_address` (String) IPv6 address (empty if `ipv6 = false`).
 - `monthly_price` (Number) Estimated monthly price.
+- `networks` (Attributes List) Private networks the server is attached to — however they were attached (`tres_network_attachment`, the panel or the API). (see [below for nested schema](#nestedatt--networks))
 - `region` (String) Region the server runs in.
 - `root_password` (String, Sensitive) Only returned on creation (an SSH key is recommended).
 - `status` (String) Current status (`running`, `provisioning`, `migrating`, …).
+
+<a id="nestedatt--networks"></a>
+### Nested Schema for `networks`
+
+Read-Only:
+
+- `id` (String) Network ID (uuid).
+- `ip` (String) The server's private IPv4 address in the network.
+- `name` (String) Network name.
+- `status` (String) Attachment status.
 
 ## Import
 

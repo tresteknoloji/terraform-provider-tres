@@ -3,12 +3,12 @@
 page_title: "tres_network Resource - terraform-provider-tres"
 subcategory: ""
 description: |-
-  Private network (VPC / VXLAN) — an isolated RFC1918 range. Every argument forces a new network.
+  Private network (VPC / VXLAN) — an isolated RFC1918 range. Every argument forces a new network. Attach servers to it with tres_network_attachment.
 ---
 
 # tres_network (Resource)
 
-Private network (VPC / VXLAN) — an isolated RFC1918 range. Every argument forces a new network.
+Private network (VPC / VXLAN) — an isolated RFC1918 range. Every argument forces a new network. Attach servers to it with `tres_network_attachment`.
 
 ## Example Usage
 
@@ -36,7 +36,18 @@ resource "tres_network" "internal" {
 ### Read-Only
 
 - `id` (String) Network ID (uuid).
+- `servers` (Attributes List) Servers attached to the network — however they were attached (`tres_network_attachment`, the panel or the API). Refreshed on every read. (see [below for nested schema](#nestedatt--servers))
 - `status` (String) Network status.
+
+<a id="nestedatt--servers"></a>
+### Nested Schema for `servers`
+
+Read-Only:
+
+- `ip` (String) The server's private IPv4 address in the network.
+- `name` (String) Server name.
+- `server_id` (String) Server ID (uuid).
+- `status` (String) Attachment status.
 
 ## Import
 

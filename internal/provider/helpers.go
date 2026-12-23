@@ -402,6 +402,59 @@ func int64PtrValue(v *int64) types.Int64 {
 
 func known(v attr.Value) bool { return !v.IsNull() && !v.IsUnknown() }
 
+// stringListValue — a list of strings; an empty list (not null) when there are none.
+func stringListValue(items []string) (types.List, diag.Diagnostics) {
+	elems := make([]attr.Value, 0, len(items))
+	for _, s := range items {
+		elems = append(elems, types.StringValue(s))
+	}
+	return types.ListValue(types.StringType, elems)
+}
+
+// refIDValue — a reference to another object (e.g. firewall_id) as the API reports it: null when it
+// reports none; the current (configured / prior) spelling when it names the same uuid, since the API
+// answers in lower case and uuids are case-insensitive.
+func refIDValue(current types.String, api *string) types.String {
+	if api == nil || *api == "" {
+		return types.StringNull()
+	}
+	if known(current) && strings.EqualFold(current.ValueString(), *api) {
+		return current
+	}
+	return types.StringValue(*api)
+}
+
+// refIDBody — the JSON value that sets a reference in an update: the ID, or an explicit null that
+// removes it for null / "" (leaving the field out of the body means "unchanged").
+func refIDBody(v types.String) any {
+	if v.IsNull() || v.ValueString() == "" {
+		return nil
+	}
+	return v.ValueString()
+}
+
+// firewallIDValue — firewall_id of a server / load balancer in the state: the applied firewall's uuid
+// (in the current spelling when it is the same uuid), or "" when none is applied. "" is also what the
+// configuration uses to remove a firewall, so a removed firewall stays without a diff — and the state
+// is never null, so UseStateForUnknown keeps it known on every update.
+func firewallIDValue(current types.String, api *string) types.String {
+	if api == nil || *api == "" {
+		return types.StringValue("")
+	}
+	return refIDValue(current, api)
+}
+
+// firewallIDAfterUpdate — firewall_id after an in-place update. Left out of the configuration, the
+// firewall is not managed by Terraform: keep the planned (prior) value even if it was changed outside
+// Terraform in the meantime (e.g. between a saved plan and its apply) — the next refresh reports it —
+// instead of failing with an inconsistent result.
+func firewallIDAfterUpdate(cfg, planned, fromAPI types.String) types.String {
+	if cfg.IsNull() && known(planned) {
+		return planned
+	}
+	return fromAPI
+}
+
 func truncate(s string, n int) string {
 	if utf8.RuneCountInString(s) <= n {
 		return s

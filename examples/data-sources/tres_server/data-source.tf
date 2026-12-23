@@ -6,3 +6,11 @@ data "tres_server" "web" {
 output "web_ip" {
   value = data.tres_server.web.ipv4_address
 }
+
+output "web_private_ips" {
+  value = { for n in data.tres_server.web.networks : n.name => n.ip }
+}
+
+output "web_firewall" {
+  value = data.tres_server.web.firewall_id # null = no firewall
+}

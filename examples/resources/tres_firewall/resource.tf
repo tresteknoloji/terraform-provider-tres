@@ -12,4 +12,9 @@ resource "tres_firewall" "web" {
   ]
 }
 
-# Assign the group to servers in the panel.
+# Apply it with firewall_id on servers and load balancers:
+#   resource "tres_server" "web" { ... firewall_id = tres_firewall.web.id }
+
+output "firewall_applied_to" {
+  value = tres_firewall.web.server_ids # also: load_balancer_ids
+}

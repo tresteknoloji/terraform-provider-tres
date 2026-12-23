@@ -7,6 +7,7 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"sort"
 	"strconv"
 	"strings"
 	"sync"
@@ -15,9 +16,11 @@ import (
 
 // fakeAPI — an in-memory stand-in for the Tres API (v1) used by the resource tests. It follows the API
 // contract the provider relies on: item / collection / error envelopes, the error codes
-// (409 listener_port_conflict, 422 invalid_target / target_limit_reached / disk_shrink /
-// invalid_server_type / invalid_project, 403 server_suspended, …) and the asynchronous status changes
-// (a server provisions, a volume attaches, a load balancer becomes active).
+// (409 listener_port_conflict / already_attached, 422 invalid_target / target_limit_reached /
+// disk_shrink / invalid_server_type / invalid_project / invalid_firewall / invalid_ip /
+// nothing_to_update, 404 not_attached, 403 server_suspended, …), the partial updates (PUT: a field left
+// out stays as it is, an explicit null firewall_id removes the firewall) and the asynchronous status
+// changes (a server provisions, a volume attaches, a load balancer becomes active).
 type fakeAPI struct {
 	t   *testing.T
 	srv *httptest.Server
@@ -37,6 +40,13 @@ type fakeAPI struct {
 	networks  map[string]*networkAPI
 	volumes   map[string]*fakeVolume
 	lbs       map[string]*fakeLB
+	firewalls map[string]*firewallAPI
+	netAtts   []*fakeNetAttachment
+}
+
+// fakeNetAttachment — a server attached to a private network.
+type fakeNetAttachment struct {
+	networkID, serverID, ip string
 }
 
 const fakeToken = "tres_test_token"
@@ -92,10 +102,11 @@ func newFakeAPI(t *testing.T) *fakeAPI {
 			{ID: 21, Name: "LB-1", MaxConnections: 10000, ThroughputMbit: 1000, MaxTargets: 3, VCPU: 1, RAMGb: 1, TrafficTb: 20, MonthlyPrice: 2, Currency: "USD"},
 			{ID: 22, Name: "LB-2", MaxConnections: 50000, ThroughputMbit: 5000, MaxTargets: 25, VCPU: 2, RAMGb: 2, TrafficTb: 20, MonthlyPrice: 4, Currency: "USD"},
 		},
-		servers:  map[string]*fakeServer{},
-		networks: map[string]*networkAPI{},
-		volumes:  map[string]*fakeVolume{},
-		lbs:      map[string]*fakeLB{},
+		servers:   map[string]*fakeServer{},
+		networks:  map[string]*networkAPI{},
+		volumes:   map[string]*fakeVolume{},
+		lbs:       map[string]*fakeLB{},
+		firewalls: map[string]*firewallAPI{},
 	}
 	f.srv = httptest.NewServer(f)
 	t.Cleanup(f.srv.Close)
@@ -234,6 +245,125 @@ func (f *fakeAPI) resourceCounts() (servers, networks, volumes, lbs int) {
 	return servers, len(f.networks), len(f.volumes), len(f.lbs)
 }
 
+// attachmentsOf — the private networks a server is attached to (network id → ip).
+func (f *fakeAPI) attachmentsOf(serverID string) map[string]string {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	out := map[string]string{}
+	for _, a := range f.netAtts {
+		if a.serverID == serverID {
+			out[a.networkID] = a.ip
+		}
+	}
+	return out
+}
+
+func (f *fakeAPI) networkByName(name string) networkAPI {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	for _, n := range f.networks {
+		if n.Name == name {
+			return *n
+		}
+	}
+	f.t.Fatalf("fake API: no network named %q", name)
+	return networkAPI{}
+}
+
+// attachOutside — the server is attached to the network outside Terraform (e.g. in the panel).
+func (f *fakeAPI) attachOutside(networkName, serverName, ip string) {
+	n, s := f.networkByName(networkName), f.serverByName(serverName)
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.netAtts = append(f.netAtts, &fakeNetAttachment{networkID: n.ID, serverID: s.api.ID, ip: ip})
+}
+
+func (f *fakeAPI) attachmentCount() int {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return len(f.netAtts)
+}
+
+// detachOutside — the server is detached from all networks outside Terraform.
+func (f *fakeAPI) detachOutside(serverID string) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.removeAttachments(func(a *fakeNetAttachment) bool { return a.serverID == serverID })
+}
+
+func (f *fakeAPI) removeAttachments(match func(*fakeNetAttachment) bool) {
+	kept := f.netAtts[:0]
+	for _, a := range f.netAtts {
+		if !match(a) {
+			kept = append(kept, a)
+		}
+	}
+	f.netAtts = kept
+}
+
+// serverFirewall — the firewall applied to a server ("" = none).
+func (f *fakeAPI) serverFirewall(name string) string {
+	s := f.serverByName(name)
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if s.api.FirewallID == nil {
+		return ""
+	}
+	return *s.api.FirewallID
+}
+
+// setServerFirewallOutside — a firewall is applied to (or removed from) a server outside Terraform.
+func (f *fakeAPI) setServerFirewallOutside(name, firewallID string) {
+	s := f.serverByName(name)
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if firewallID == "" {
+		s.api.FirewallID = nil
+		return
+	}
+	s.api.FirewallID = strPtr(firewallID)
+}
+
+// setLoadBalancerFirewallOutside — a firewall is applied to (or removed from) the load balancer outside
+// Terraform (e.g. in the panel).
+func (f *fakeAPI) setLoadBalancerFirewallOutside(firewallID string) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	for _, lb := range f.lbs {
+		lb.api.FirewallID = nil
+		if firewallID != "" {
+			lb.api.FirewallID = strPtr(firewallID)
+		}
+	}
+}
+
+// setFirewallRulesOutside — the firewall's rules are replaced outside Terraform (kept sorted by priority,
+// like the API returns them).
+func (f *fakeAPI) setFirewallRulesOutside(name string, rules ...firewallRuleAPI) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	for _, fw := range f.firewalls {
+		if fw.Name == name {
+			fw.RuleSet = append([]firewallRuleAPI{}, rules...)
+			sort.SliceStable(fw.RuleSet, func(i, j int) bool { return fw.RuleSet[i].Priority < fw.RuleSet[j].Priority })
+			return
+		}
+	}
+	f.t.Fatalf("fake API: no firewall named %q", name)
+}
+
+func (f *fakeAPI) firewallByName(name string) firewallAPI {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	for _, fw := range f.firewalls {
+		if fw.Name == name {
+			return *fw
+		}
+	}
+	f.t.Fatalf("fake API: no firewall named %q", name)
+	return firewallAPI{}
+}
+
 // ---- HTTP ---------------------------------------------------------------------------------------
 
 func (f *fakeAPI) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -286,6 +416,8 @@ func (f *fakeAPI) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		f.handleVolumes(w, r, seg, body)
 	case "load-balancers":
 		f.handleLoadBalancers(w, r, seg, body)
+	case "firewalls":
+		f.handleFirewalls(w, r, seg, body)
 	default:
 		f.notFound(w)
 	}
@@ -425,12 +557,9 @@ func (f *fakeAPI) handleServers(w http.ResponseWriter, r *http.Request, seg []st
 				s.api.Status = "running"
 			}
 		}
-		f.write(w, http.StatusOK, map[string]any{"server": s.api})
+		f.write(w, http.StatusOK, map[string]any{"server": f.serverView(s)})
 	case len(seg) == 2 && r.Method == http.MethodPut:
-		if n := str(body, "name"); n != "" {
-			s.api.Name = n
-		}
-		f.write(w, http.StatusOK, map[string]any{"server": s.api})
+		f.updateServer(w, s, body)
 	case len(seg) == 2 && r.Method == http.MethodDelete:
 		for _, v := range f.volumes {
 			if v.api.AttachedTo == s.api.ID {
@@ -439,6 +568,8 @@ func (f *fakeAPI) handleServers(w http.ResponseWriter, r *http.Request, seg []st
 			}
 		}
 		delete(f.servers, s.api.ID)
+		// A deleted server is no longer listed on its networks.
+		f.removeAttachments(func(a *fakeNetAttachment) bool { return a.serverID == s.api.ID })
 		f.noContent(w)
 	case len(seg) == 4 && seg[2] == "actions" && r.Method == http.MethodPost && seg[3] == "resize":
 		f.resizeServer(w, s, body)
@@ -451,7 +582,7 @@ func (f *fakeAPI) handleServers(w http.ResponseWriter, r *http.Request, seg []st
 			b.Retention = v
 		}
 		s.api.Backup = b
-		f.write(w, http.StatusOK, map[string]any{"server": s.api})
+		f.write(w, http.StatusOK, map[string]any{"server": f.serverView(s)})
 	default:
 		f.notFound(w)
 	}
@@ -464,6 +595,10 @@ func (f *fakeAPI) createServer(w http.ResponseWriter, body map[string]any) {
 		return
 	}
 	projectID, ok := f.projectFor(w, body)
+	if !ok {
+		return
+	}
+	firewallID, ok := f.firewallFor(w, body)
 	if !ok {
 		return
 	}
@@ -494,8 +629,63 @@ func (f *fakeAPI) createServer(w http.ResponseWriter, body map[string]any) {
 	if boolean(body, "ipv6") {
 		s.api.IPv6 = fmt.Sprintf("2001:db8::%x", f.seq)
 	}
+	s.api.FirewallID = firewallID
 	f.servers[s.api.ID] = s
-	f.write(w, http.StatusCreated, map[string]any{"servers": []serverAPI{s.api}, "root_passwords": []string{"generated-root-password"}})
+	f.write(w, http.StatusCreated, map[string]any{"servers": []serverAPI{f.serverView(s)}, "root_passwords": []string{"generated-root-password"}})
+}
+
+// firewallFor — firewall_id of a create request: absent / null → none; unknown → 422 invalid_firewall.
+func (f *fakeAPI) firewallFor(w http.ResponseWriter, body map[string]any) (*string, bool) {
+	v, _ := body["firewall_id"].(string)
+	if v == "" {
+		return nil, true
+	}
+	if f.firewalls[strings.ToLower(v)] == nil {
+		f.writeErr(w, http.StatusUnprocessableEntity, "invalid_firewall", "Firewall not found: firewall_id must be the id of a firewall of your account (GET /firewalls).")
+		return nil, false
+	}
+	id := strings.ToLower(v)
+	return &id, true
+}
+
+// updateServer — PUT /servers/{id}: name and / or firewall_id; a field left out stays as it is.
+func (f *fakeAPI) updateServer(w http.ResponseWriter, s *fakeServer, body map[string]any) {
+	_, setName := body["name"]
+	_, setFirewall := body["firewall_id"]
+	if !setName && !setFirewall {
+		f.writeErr(w, http.StatusUnprocessableEntity, "nothing_to_update", "Nothing to update: send name and / or firewall_id.")
+		return
+	}
+	var firewallID *string
+	if setFirewall {
+		var ok bool
+		if firewallID, ok = f.firewallFor(w, body); !ok {
+			return
+		}
+	}
+	if setName {
+		if n := str(body, "name"); n != "" {
+			s.api.Name = n
+		}
+	}
+	if setFirewall {
+		s.api.FirewallID = firewallID
+	}
+	f.write(w, http.StatusOK, map[string]any{"server": f.serverView(s)})
+}
+
+// serverView — the server object as the API reports it, with the networks it is attached to.
+func (f *fakeAPI) serverView(s *fakeServer) serverAPI {
+	v := s.api
+	v.Networks = []serverNetworkAPI{}
+	for _, a := range f.netAtts {
+		if a.serverID == s.api.ID {
+			if n := f.networks[a.networkID]; n != nil {
+				v.Networks = append(v.Networks, serverNetworkAPI{ID: n.ID, Name: n.Name, IP: a.ip, Status: "attached"})
+			}
+		}
+	}
+	return v
 }
 
 func (f *fakeAPI) resizeServer(w http.ResponseWriter, s *fakeServer, body map[string]any) {
@@ -511,7 +701,7 @@ func (f *fakeAPI) resizeServer(w http.ResponseWriter, s *fakeServer, body map[st
 		}
 		planName := p.Name
 		s.api.VCPU, s.api.RAMGb, s.api.DiskGb, s.api.ServerType, s.api.MonthlyPrice = p.VCPU, p.RAMGb, p.DiskGb, &planName, p.MonthlyPrice
-		f.write(w, http.StatusOK, map[string]any{"server": s.api})
+		f.write(w, http.StatusOK, map[string]any{"server": f.serverView(s)})
 		return
 	}
 	// Custom size — omitted fields keep their current value.
@@ -531,7 +721,7 @@ func (f *fakeAPI) resizeServer(w http.ResponseWriter, s *fakeServer, body map[st
 	}
 	s.api.VCPU, s.api.RAMGb, s.api.DiskGb, s.api.ServerType = cpu, float64(ram), disk, nil
 	s.api.MonthlyPrice = float64(cpu) + float64(ram)/2 + float64(disk)/100
-	f.write(w, http.StatusOK, map[string]any{"server": s.api})
+	f.write(w, http.StatusOK, map[string]any{"server": f.serverView(s)})
 }
 
 // ---- networks -----------------------------------------------------------------------------------
@@ -544,10 +734,10 @@ func (f *fakeAPI) handleNetworks(w http.ResponseWriter, r *http.Request, seg []s
 		}
 		n := &networkAPI{ID: f.newID(), Name: str(body, "name"), CIDR: str(body, "cidr"), Status: "active", ProjectID: projectID}
 		f.networks[n.ID] = n
-		f.write(w, http.StatusCreated, map[string]any{"network": n})
+		f.write(w, http.StatusCreated, map[string]any{"network": f.networkView(n)})
 		return
 	}
-	if len(seg) != 2 {
+	if len(seg) < 2 {
 		f.notFound(w)
 		return
 	}
@@ -556,15 +746,100 @@ func (f *fakeAPI) handleNetworks(w http.ResponseWriter, r *http.Request, seg []s
 		f.notFound(w)
 		return
 	}
-	switch r.Method {
-	case http.MethodGet:
-		f.write(w, http.StatusOK, map[string]any{"network": n})
-	case http.MethodDelete:
+	switch {
+	case len(seg) == 2 && r.Method == http.MethodGet:
+		f.write(w, http.StatusOK, map[string]any{"network": f.networkView(n)})
+	case len(seg) == 2 && r.Method == http.MethodDelete:
+		// Servers must be detached first (like the panel); the provider destroys attachments before networks.
+		for _, a := range f.netAtts {
+			if a.networkID == n.ID {
+				f.writeErr(w, http.StatusConflict, "network_in_use", "Servers are attached to this network; detach them first (POST /networks/{id}/actions/detach).")
+				return
+			}
+		}
 		delete(f.networks, n.ID)
 		f.noContent(w)
+	case len(seg) == 4 && seg[2] == "actions" && r.Method == http.MethodPost && seg[3] == "attach":
+		f.attachNetwork(w, n, body)
+	case len(seg) == 4 && seg[2] == "actions" && r.Method == http.MethodPost && seg[3] == "detach":
+		for _, a := range f.netAtts {
+			if a.networkID == n.ID && a.serverID == str(body, "server_id") {
+				if s := f.servers[a.serverID]; s != nil && s.suspended {
+					f.writeErr(w, http.StatusForbidden, "server_suspended", "This server is suspended.")
+					return
+				}
+				f.removeAttachments(func(x *fakeNetAttachment) bool { return x == a })
+				f.write(w, http.StatusOK, map[string]any{"attachment": networkAttachmentAPI{NetworkID: n.ID, ServerID: a.serverID, IP: a.ip, Status: "detached"}})
+				return
+			}
+		}
+		f.writeErr(w, http.StatusNotFound, "not_attached", "This server is not attached to this network.")
 	default:
 		f.notFound(w)
 	}
+}
+
+// attachNetwork — POST /networks/{id}/actions/attach {server_id, ip?}.
+func (f *fakeAPI) attachNetwork(w http.ResponseWriter, n *networkAPI, body map[string]any) {
+	s := f.servers[str(body, "server_id")]
+	if s == nil || s.managed {
+		f.writeErr(w, http.StatusUnprocessableEntity, "invalid_server", "Server not found: server_id must be the id of a server of your account (GET /servers).")
+		return
+	}
+	if s.suspended {
+		f.writeErr(w, http.StatusForbidden, "server_suspended", "This server is suspended.")
+		return
+	}
+	_, cidr, err := net.ParseCIDR(n.CIDR)
+	if err != nil {
+		f.writeErr(w, http.StatusUnprocessableEntity, "attach_failed", "The network has no valid range.")
+		return
+	}
+	ip := strings.TrimSpace(str(body, "ip"))
+	if ip != "" {
+		if p := net.ParseIP(ip); p == nil || p.To4() == nil || !cidr.Contains(p) {
+			f.writeErr(w, http.StatusUnprocessableEntity, "invalid_ip", fmt.Sprintf("ip must be an IPv4 address in the network's %s range.", n.CIDR))
+			return
+		}
+	}
+	for _, a := range f.netAtts {
+		if a.networkID == n.ID && a.serverID == s.api.ID {
+			f.writeErr(w, http.StatusConflict, "already_attached", "The server is already attached to this network.")
+			return
+		}
+	}
+	if ip == "" { // the next free address from .10 on
+		base := cidr.IP.To4()
+		for host := 10; ; host++ {
+			cand := net.IPv4(base[0], base[1], base[2], base[3]+byte(host)).String()
+			free := true
+			for _, a := range f.netAtts {
+				if a.networkID == n.ID && a.ip == cand {
+					free = false
+				}
+			}
+			if free {
+				ip = cand
+				break
+			}
+		}
+	}
+	f.netAtts = append(f.netAtts, &fakeNetAttachment{networkID: n.ID, serverID: s.api.ID, ip: ip})
+	f.write(w, http.StatusCreated, map[string]any{"attachment": networkAttachmentAPI{NetworkID: n.ID, ServerID: s.api.ID, IP: ip, Status: "attached"}})
+}
+
+// networkView — the network object as the API reports it, with its attached servers.
+func (f *fakeAPI) networkView(n *networkAPI) networkAPI {
+	v := *n
+	v.Servers = []networkServerAPI{}
+	for _, a := range f.netAtts {
+		if a.networkID == n.ID {
+			if s := f.servers[a.serverID]; s != nil {
+				v.Servers = append(v.Servers, networkServerAPI{ServerID: s.api.ID, Name: s.api.Name, IP: a.ip, Status: "attached"})
+			}
+		}
+	}
+	return v
 }
 
 // ---- volumes ------------------------------------------------------------------------------------
@@ -692,6 +967,27 @@ func (f *fakeAPI) handleLoadBalancers(w http.ResponseWriter, r *http.Request, se
 			}
 		}
 		f.write(w, http.StatusOK, map[string]any{"load_balancer": lb.api})
+	case len(seg) == 2 && r.Method == http.MethodPut:
+		_, setLabel := body["label"]
+		_, setFirewall := body["firewall_id"]
+		if !setLabel && !setFirewall {
+			f.writeErr(w, http.StatusUnprocessableEntity, "nothing_to_update", "Nothing to update: send label and / or firewall_id.")
+			return
+		}
+		var firewallID *string
+		if setFirewall {
+			var ok bool
+			if firewallID, ok = f.firewallFor(w, body); !ok {
+				return
+			}
+			lb.api.FirewallID = firewallID
+		}
+		if setLabel {
+			if l := strings.TrimSpace(str(body, "label")); l != "" {
+				lb.api.Label = l
+			}
+		}
+		f.write(w, http.StatusOK, map[string]any{"load_balancer": lb.api})
 	case len(seg) == 2 && r.Method == http.MethodDelete:
 		delete(f.lbs, lb.api.ID)
 		f.noContent(w)
@@ -728,11 +1024,15 @@ func (f *fakeAPI) createLoadBalancer(w http.ResponseWriter, body map[string]any)
 	if !ok {
 		return
 	}
+	firewallID, ok := f.firewallFor(w, body)
+	if !ok {
+		return
+	}
 	price, traffic := plan.MonthlyPrice, plan.TrafficTb
 	lb := &fakeLB{maxTargets: plan.MaxTargets, pending: 1, api: loadBalancerAPI{
 		ID: f.newID(), Label: label, Status: "provisioning", Algorithm: algo, Plan: plan.Name, Region: loc.Label,
 		IPv4: fmt.Sprintf("198.51.100.%d", f.seq%250+1), IPv6: fmt.Sprintf("2001:db8:1b::%x", f.seq),
-		MonthlyPrice: &price, Currency: "USD", TrafficTb: &traffic, ProjectID: projectID, Created: "2026-12-22T10:00:00+03:00",
+		MonthlyPrice: &price, Currency: "USD", TrafficTb: &traffic, ProjectID: projectID, FirewallID: firewallID, Created: "2026-12-22T10:00:00+03:00",
 		Listeners: []lbListenerAPI{}, Targets: []lbTargetAPI{}, Certificates: []lbCertificateAPI{},
 	}}
 	// Like the API: without an explicit "listeners" list a default http:80 listener is created.
@@ -859,4 +1159,99 @@ func (f *fakeAPI) removeLBItem(w http.ResponseWriter, lb *fakeLB, kind, id strin
 		}
 	}
 	f.notFound(w)
+}
+
+// ---- firewalls ----------------------------------------------------------------------------------
+
+func (f *fakeAPI) handleFirewalls(w http.ResponseWriter, r *http.Request, seg []string, body map[string]any) {
+	if len(seg) == 1 && r.Method == http.MethodPost {
+		fw := &firewallAPI{ID: f.newID()}
+		f.writeFirewall(fw, body)
+		f.firewalls[fw.ID] = fw
+		f.write(w, http.StatusCreated, map[string]any{"firewall": f.firewallView(fw)})
+		return
+	}
+	if len(seg) != 2 {
+		f.notFound(w)
+		return
+	}
+	fw := f.firewalls[seg[1]]
+	if fw == nil {
+		f.notFound(w)
+		return
+	}
+	switch r.Method {
+	case http.MethodGet:
+		f.write(w, http.StatusOK, map[string]any{"firewall": f.firewallView(fw)})
+	case http.MethodPut:
+		f.writeFirewall(fw, body)
+		f.write(w, http.StatusOK, map[string]any{"firewall": f.firewallView(fw)})
+	case http.MethodDelete:
+		// Servers and load balancers using the firewall lose it (the API detaches them).
+		for _, s := range f.servers {
+			if s.api.FirewallID != nil && *s.api.FirewallID == fw.ID {
+				s.api.FirewallID = nil
+			}
+		}
+		for _, lb := range f.lbs {
+			if lb.api.FirewallID != nil && *lb.api.FirewallID == fw.ID {
+				lb.api.FirewallID = nil
+			}
+		}
+		delete(f.firewalls, fw.ID)
+		f.noContent(w)
+	default:
+		f.notFound(w)
+	}
+}
+
+// writeFirewall — name, description and the rules as the API stores them: defaults filled in, tcp / udp
+// rules without a port dropped, ordered by priority.
+func (f *fakeAPI) writeFirewall(fw *firewallAPI, body map[string]any) {
+	fw.Name, fw.Description = str(body, "name"), str(body, "description")
+	fw.RuleSet = []firewallRuleAPI{}
+	rules, _ := body["rules"].([]any)
+	for i, x := range rules {
+		m, _ := x.(map[string]any)
+		rl := firewallRuleAPI{Action: "allow", Protocol: "tcp", Port: strings.TrimSpace(str(m, "port")), Source: strings.TrimSpace(str(m, "source"))}
+		if str(m, "action") == "deny" {
+			rl.Action = "deny"
+		}
+		switch p := str(m, "protocol"); p {
+		case "udp", "icmp", "any":
+			rl.Protocol = p
+		}
+		if rl.Port == "" && rl.Protocol != "icmp" && rl.Protocol != "any" {
+			continue
+		}
+		if rl.Source == "" {
+			rl.Source = "0.0.0.0/0"
+		}
+		if v, ok := num(m, "priority"); ok && v > 0 {
+			rl.Priority = v
+		} else {
+			rl.Priority = int64(i+1) * 10
+		}
+		fw.RuleSet = append(fw.RuleSet, rl)
+	}
+	sort.SliceStable(fw.RuleSet, func(i, j int) bool { return fw.RuleSet[i].Priority < fw.RuleSet[j].Priority })
+}
+
+// firewallView — the firewall detail: where it is applied (servers, load balancers) in creation order.
+func (f *fakeAPI) firewallView(fw *firewallAPI) firewallAPI {
+	v := *fw
+	v.ServerIDs, v.LoadBalancerIDs = []string{}, []string{}
+	for id, s := range f.servers {
+		if !s.managed && s.api.FirewallID != nil && *s.api.FirewallID == fw.ID {
+			v.ServerIDs = append(v.ServerIDs, id)
+		}
+	}
+	for id, lb := range f.lbs {
+		if lb.api.FirewallID != nil && *lb.api.FirewallID == fw.ID {
+			v.LoadBalancerIDs = append(v.LoadBalancerIDs, id)
+		}
+	}
+	sort.Strings(v.ServerIDs) // fake IDs are sequential: sorted = created first
+	sort.Strings(v.LoadBalancerIDs)
+	return v
 }

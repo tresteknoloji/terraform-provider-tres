@@ -30,6 +30,7 @@ resource "tres_server" "web" {
   ssh_keys    = [tres_ssh_key.default.id]
   ipv4        = true
   project_id  = data.tres_project.app.id
+  firewall_id = tres_firewall.web.id # changed in place; "" removes it; left out = not managed
 }
 
 # A custom size instead of a plan (vcpu + ram_gb + disk_gb) — resized in place, disk grows only.
@@ -61,6 +62,7 @@ resource "tres_load_balancer" "web" {
   name               = "web"
   load_balancer_type = "LB-1"
   location           = "tr-ist-1"
+  # firewall_id      = tres_firewall.office.id # optional: who may reach the listener ports
 }
 
 resource "tres_load_balancer_listener" "http" {
@@ -94,6 +96,19 @@ resource "tres_firewall" "web" {
 resource "tres_network" "internal" {
   name = "internal"
   cidr = "10.20.0.0/16"
+}
+
+# Private interfaces: the web servers and the database server talk over 10.20.0.0/16.
+resource "tres_network_attachment" "web" {
+  count      = length(tres_server.web)
+  network_id = tres_network.internal.id
+  server_id  = tres_server.web[count.index].id
+}
+
+resource "tres_network_attachment" "db" {
+  network_id = tres_network.internal.id
+  server_id  = tres_server.db.id
+  ip         = "10.20.0.5" # optional — a fixed address inside the cidr
 }
 
 # Resolve plan_id from engine + version + size (instead of a magic number).
@@ -142,6 +157,10 @@ resource "tres_bucket" "assets" {
 
 output "server_ips" {
   value = tres_server.web[*].ipv4_address
+}
+
+output "server_private_ips" {
+  value = tres_network_attachment.web[*].ip
 }
 
 output "load_balancer_ip" {

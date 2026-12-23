@@ -11,6 +11,8 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework-validators/int64validator"
 	"github.com/hashicorp/terraform-plugin-framework-validators/resourcevalidator"
 	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
+	"github.com/hashicorp/terraform-plugin-framework/attr"
+	"github.com/hashicorp/terraform-plugin-framework/diag"
 	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
@@ -38,6 +40,7 @@ type serverModel struct {
 	IPv6         types.Bool    `tfsdk:"ipv6"`
 	Password     types.String  `tfsdk:"password"`
 	ProjectID    types.Int64   `tfsdk:"project_id"`
+	FirewallID   types.String  `tfsdk:"firewall_id"`
 	Status       types.String  `tfsdk:"status"`
 	Region       types.String  `tfsdk:"region"`
 	VCPU         types.Int64   `tfsdk:"vcpu"`
@@ -47,6 +50,7 @@ type serverModel struct {
 	IPv6Address  types.String  `tfsdk:"ipv6_address"`
 	MonthlyPrice types.Float64 `tfsdk:"monthly_price"`
 	RootPassword types.String  `tfsdk:"root_password"`
+	Networks     types.List    `tfsdk:"networks"`
 	// Automatic backups — configuration-authoritative (not read back); a change calls backup-schedule.
 	BackupAuto      types.Bool   `tfsdk:"backup_auto"`
 	BackupFrequency types.String `tfsdk:"backup_frequency"`
@@ -54,20 +58,53 @@ type serverModel struct {
 }
 
 type serverAPI struct {
-	ID           string           `json:"id"`
-	Name         string           `json:"name"`
-	Status       string           `json:"status"`
-	Region       string           `json:"region"`
-	Image        string           `json:"image"`
-	VCPU         int64            `json:"vcpu"`
-	RAMGb        float64          `json:"ram_gb"`
-	DiskGb       int64            `json:"disk_gb"`
-	PrimaryIP    string           `json:"primary_ip"`
-	IPv6         string           `json:"ipv6"`
-	MonthlyPrice float64          `json:"monthly_price"`
-	ProjectID    *int64           `json:"project_id"`
-	ServerType   *string          `json:"server_type"` // plan name; null = custom size (newer API versions)
-	Backup       *serverBackupAPI `json:"backup"`
+	ID           string             `json:"id"`
+	Name         string             `json:"name"`
+	Status       string             `json:"status"`
+	Region       string             `json:"region"`
+	Image        string             `json:"image"`
+	VCPU         int64              `json:"vcpu"`
+	RAMGb        float64            `json:"ram_gb"`
+	DiskGb       int64              `json:"disk_gb"`
+	PrimaryIP    string             `json:"primary_ip"`
+	IPv6         string             `json:"ipv6"`
+	MonthlyPrice float64            `json:"monthly_price"`
+	ProjectID    *int64             `json:"project_id"`
+	ServerType   *string            `json:"server_type"` // plan name; null = custom size (newer API versions)
+	Backup       *serverBackupAPI   `json:"backup"`
+	FirewallID   *string            `json:"firewall_id"` // the firewall applied to the server; null = none
+	Networks     []serverNetworkAPI `json:"networks"`    // private networks the server is attached to
+}
+
+// serverNetworkAPI — a private network the server is attached to (server object).
+type serverNetworkAPI struct {
+	ID     string `json:"id"`
+	Name   string `json:"name"`
+	IP     string `json:"ip"`
+	Status string `json:"status"`
+}
+
+var serverNetworkObjType = types.ObjectType{AttrTypes: map[string]attr.Type{
+	"id": types.StringType, "name": types.StringType, "ip": types.StringType, "status": types.StringType,
+}}
+
+// serverNetworksValue — the `networks` list of a server (resource and data source).
+func serverNetworksValue(nets []serverNetworkAPI) (types.List, diag.Diagnostics) {
+	var diags diag.Diagnostics
+	items := make([]attr.Value, 0, len(nets))
+	for _, n := range nets {
+		obj, d := types.ObjectValue(serverNetworkObjType.AttrTypes, map[string]attr.Value{
+			"id":     types.StringValue(n.ID),
+			"name":   types.StringValue(n.Name),
+			"ip":     stringOrNull(n.IP),
+			"status": types.StringValue(n.Status),
+		})
+		diags.Append(d...)
+		items = append(items, obj)
+	}
+	list, d := types.ListValue(serverNetworkObjType, items)
+	diags.Append(d...)
+	return list, diags
 }
 
 // serverBackupAPI — the automatic backup schedule (server detail only; null when never configured).
@@ -102,7 +139,7 @@ func (r *serverResource) Schema(_ context.Context, _ resource.SchemaRequest, res
 	keepStr := []planmodifier.String{stringplanmodifier.UseStateForUnknown()}
 
 	resp.Schema = schema.Schema{
-		MarkdownDescription: "A **cloud server** (virtual machine). Size it either with a plan (`server_type`) or with a custom size (`vcpu` + `ram_gb` + `disk_gb`). `name`, the plan and the custom size are updated **in place** (rename / resize — the server is NOT destroyed; the disk only grows). Changing `location`, `image`, `ipv4`, `ipv6`, `ssh_keys`, `password` or a configured `project_id` forces the server to be recreated.",
+		MarkdownDescription: "A **cloud server** (virtual machine). Size it either with a plan (`server_type`) or with a custom size (`vcpu` + `ram_gb` + `disk_gb`). `name`, the plan, the custom size and a configured `firewall_id` are updated **in place** (rename / resize / firewall change — the server is NOT destroyed; the disk only grows). Changing `location`, `image`, `ipv4`, `ipv6`, `ssh_keys`, `password` or a configured `project_id` forces the server to be recreated. Attach the server to private networks with `tres_network_attachment`.",
 		Attributes: map[string]schema.Attribute{
 			"id":   schema.StringAttribute{Computed: true, MarkdownDescription: "Server ID (uuid).", PlanModifiers: keepStr},
 			"name": schema.StringAttribute{Required: true, MarkdownDescription: "Server name (hostname). **Mutable** — a change renames the server in place (no replacement)."},
@@ -160,6 +197,21 @@ func (r *serverResource) Schema(_ context.Context, _ resource.SchemaRequest, res
 				Optional: true, Computed: true,
 				MarkdownDescription: projectIDDescription,
 				PlanModifiers:       projectIDModifiers(),
+			},
+			"firewall_id": schema.StringAttribute{
+				Optional: true, Computed: true,
+				MarkdownDescription: "The firewall of the server. Set it to a `tres_firewall` ID (`tres_firewall.<name>.id`) to apply that firewall — right after the server is created, or **in place** later (the server is not recreated). Set it to `\"\"` to remove the firewall (one assigned outside Terraform afterwards then shows up as a change). **Left out**, Terraform does not manage the firewall: whatever is applied — e.g. assigned in the panel — stays as it is and is only reported here (`\"\"` = none); a server Terraform creates (or recreates) then starts without one. On a server, traffic that matches no rule is allowed — see `tres_firewall`.",
+				PlanModifiers:       []planmodifier.String{stringplanmodifier.UseStateForUnknown()},
+			},
+			"networks": schema.ListNestedAttribute{
+				Computed:            true,
+				MarkdownDescription: "Private networks the server is attached to — however they were attached (`tres_network_attachment`, the panel or the API).",
+				NestedObject: schema.NestedAttributeObject{Attributes: map[string]schema.Attribute{
+					"id":     schema.StringAttribute{Computed: true, MarkdownDescription: "Network ID (uuid)."},
+					"name":   schema.StringAttribute{Computed: true, MarkdownDescription: "Network name."},
+					"ip":     schema.StringAttribute{Computed: true, MarkdownDescription: "The server's private IPv4 address in the network."},
+					"status": schema.StringAttribute{Computed: true, MarkdownDescription: "Attachment status."},
+				}},
 			},
 			"status":        schema.StringAttribute{Computed: true, MarkdownDescription: "Current status (`running`, `provisioning`, `migrating`, …)."},
 			"region":        schema.StringAttribute{Computed: true, MarkdownDescription: "Region the server runs in.", PlanModifiers: keepStr},
@@ -294,6 +346,9 @@ func (r *serverResource) Create(ctx context.Context, req resource.CreateRequest,
 	if known(plan.ProjectID) {
 		body["project_id"] = plan.ProjectID.ValueInt64()
 	}
+	if known(plan.FirewallID) && plan.FirewallID.ValueString() != "" { // "" = no firewall
+		body["firewall_id"] = plan.FirewallID.ValueString()
+	}
 	if known(plan.SSHKeys) {
 		ids, err := sshKeyIDs(ctx, plan.SSHKeys)
 		if err != nil {
@@ -312,7 +367,7 @@ func (r *serverResource) Create(ctx context.Context, req resource.CreateRequest,
 		resp.Diagnostics.AddError("Unexpected API response", "The API did not return the created server.")
 		return
 	}
-	r.apply(&plan, out.Servers[0])
+	resp.Diagnostics.Append(r.apply(&plan, out.Servers[0])...)
 	if len(out.RootPasswords) > 0 && out.RootPasswords[0] != "" {
 		plan.RootPassword = types.StringValue(out.RootPasswords[0])
 	} else {
@@ -345,7 +400,7 @@ func (r *serverResource) Read(ctx context.Context, req resource.ReadRequest, res
 		handleReadError(ctx, resp, err, "Server")
 		return
 	}
-	r.apply(&state, out.Server)
+	resp.Diagnostics.Append(r.apply(&state, out.Server)...)
 	imported := isImported(ctx, req.Private)
 	// server_type: filled right after an import; follows a plan change made outside Terraform (another plan
 	// name). A custom size reported by the API never clears a configured plan — servers resized by older API
@@ -382,17 +437,28 @@ func (r *serverResource) Read(ctx context.Context, req resource.ReadRequest, res
 
 func (r *serverResource) Update(ctx context.Context, req resource.UpdateRequest, resp *resource.UpdateResponse) {
 	var plan, state serverModel
+	var cfgFirewall types.String
 	resp.Diagnostics.Append(req.Plan.Get(ctx, &plan)...)
 	resp.Diagnostics.Append(req.State.Get(ctx, &state)...)
+	resp.Diagnostics.Append(req.Config.GetAttribute(ctx, path.Root("firewall_id"), &cfgFirewall)...)
 	if resp.Diagnostics.HasError() {
 		return
 	}
 	id := state.ID.ValueString()
 
-	// name → in-place rename (PUT /servers/{id}); the server is not recreated.
+	// name / firewall_id → in place (PUT /servers/{id}); the server is not recreated. Only changed fields
+	// are sent: a field left out stays as it is, an explicit null firewall_id (configured as "") removes
+	// the firewall. A firewall_id left out of the configuration plans the prior value — nothing is sent.
+	put := map[string]any{}
 	if !plan.Name.Equal(state.Name) {
-		if err := r.client.Put(ctx, "/servers/"+id, map[string]any{"name": plan.Name.ValueString()}, nil); err != nil {
-			resp.Diagnostics.AddError("Server could not be renamed", err.Error())
+		put["name"] = plan.Name.ValueString()
+	}
+	if known(plan.FirewallID) && !plan.FirewallID.Equal(state.FirewallID) {
+		put["firewall_id"] = refIDBody(plan.FirewallID)
+	}
+	if len(put) > 0 {
+		if err := r.client.Put(ctx, "/servers/"+id, put, nil); err != nil {
+			resp.Diagnostics.AddError(serverUpdateErrorTitle(put), err.Error())
 			return
 		}
 	}
@@ -425,9 +491,25 @@ func (r *serverResource) Update(ctx context.Context, req resource.UpdateRequest,
 		return
 	}
 	plan.RootPassword = state.RootPassword // only returned at creation — keep it
-	r.apply(&plan, out.Server)
+	plannedFirewall := plan.FirewallID
+	resp.Diagnostics.Append(r.apply(&plan, out.Server)...)
+	plan.FirewallID = firewallIDAfterUpdate(cfgFirewall, plannedFirewall, plan.FirewallID)
 	resp.Diagnostics.Append(resp.State.Set(ctx, plan)...)
 	resp.Diagnostics.Append(clearImported(ctx, resp.Private)...)
+}
+
+// serverUpdateErrorTitle — names what a failed PUT /servers/{id} was changing.
+func serverUpdateErrorTitle(body map[string]any) string {
+	_, name := body["name"]
+	_, firewall := body["firewall_id"]
+	switch {
+	case name && firewall:
+		return "Server could not be updated"
+	case firewall:
+		return "Server firewall could not be changed"
+	default:
+		return "Server could not be renamed"
+	}
 }
 
 // resizeBody — the resize request for the planned size, or needed=false when nothing changes.
@@ -486,7 +568,7 @@ func (r *serverResource) ImportState(ctx context.Context, req resource.ImportSta
 	importStateWithAdoption(ctx, req, resp, path.Root("id"))
 }
 
-func (r *serverResource) apply(m *serverModel, api serverAPI) {
+func (r *serverResource) apply(m *serverModel, api serverAPI) diag.Diagnostics {
 	m.ID = types.StringValue(api.ID)
 	m.Name = types.StringValue(api.Name)
 	m.Status = types.StringValue(api.Status)
@@ -499,7 +581,13 @@ func (r *serverResource) apply(m *serverModel, api serverAPI) {
 	m.IPv6Address = types.StringValue(api.IPv6)
 	m.MonthlyPrice = types.Float64Value(api.MonthlyPrice)
 	setProjectID(&m.ProjectID, api.ProjectID)
+	// firewall_id follows the API ("" = none). Configured, a change outside Terraform is drift; left out
+	// of the configuration, UseStateForUnknown plans the refreshed value — no diff.
+	m.FirewallID = firewallIDValue(m.FirewallID, api.FirewallID)
 	// backup_* = configuration-authoritative (mutable) — applied with an action, never overwritten here.
+	var diags diag.Diagnostics
+	m.Networks, diags = serverNetworksValue(api.Networks)
+	return diags
 }
 
 // applyBackupSchedule — POST /servers/{id}/actions/backup-schedule.

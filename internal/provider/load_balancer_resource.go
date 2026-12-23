@@ -62,6 +62,7 @@ type loadBalancerAPI struct {
 	Currency     string             `json:"currency"`
 	TrafficTb    *float64           `json:"traffic_tb"`
 	ProjectID    *int64             `json:"project_id"`
+	FirewallID   *string            `json:"firewall_id"` // null = listener ports open to everyone
 	Created      string             `json:"created"`
 	Listeners    []lbListenerAPI    `json:"listeners"`
 	Targets      []lbTargetAPI      `json:"targets"`
@@ -132,6 +133,7 @@ type loadBalancerModel struct {
 	Location     types.String  `tfsdk:"location"`
 	Algorithm    types.String  `tfsdk:"algorithm"`
 	ProjectID    types.Int64   `tfsdk:"project_id"`
+	FirewallID   types.String  `tfsdk:"firewall_id"`
 	Status       types.String  `tfsdk:"status"`
 	Region       types.String  `tfsdk:"region"`
 	IPv4Address  types.String  `tfsdk:"ipv4_address"`
@@ -149,13 +151,13 @@ func (r *loadBalancerResource) Metadata(_ context.Context, req resource.Metadata
 func (r *loadBalancerResource) Schema(_ context.Context, _ resource.SchemaRequest, resp *resource.SchemaResponse) {
 	keep := []planmodifier.String{stringplanmodifier.UseStateForUnknown()}
 	resp.Schema = schema.Schema{
-		MarkdownDescription: "A **load balancer** — a managed, dual-stack (IPv4 + IPv6) L4/L7 load balancer at a flat monthly price. Add listeners (`tres_load_balancer_listener`), backends (`tres_load_balancer_target`) and TLS certificates (`tres_load_balancer_certificate`) as separate resources. The load balancer itself has no in-place updates: changing any argument forces a new one (with a new IP address). `terraform apply` waits until it is `active`.",
+		MarkdownDescription: "A **load balancer** — a managed, dual-stack (IPv4 + IPv6) L4/L7 load balancer at a flat monthly price. Add listeners (`tres_load_balancer_listener`), backends (`tres_load_balancer_target`) and TLS certificates (`tres_load_balancer_certificate`) as separate resources. `name` and a configured `firewall_id` are updated **in place**; changing the type, the location (another region) or the algorithm forces a new load balancer (with a new IP address). `terraform apply` waits until it is `active`.\n\n" +
+			"**Firewall.** Only the listener ports of a load balancer are ever reachable — every other port is always closed. Without a firewall the listener ports are open to everyone. With a `tres_firewall`, its rules decide who may reach the listeners; they are applied to the listener ports only, in priority order: an `allow` rule for `tcp` opens the listener ports within its `port` (or range) to its `source`, an `allow` rule for `any` opens every listener port to its `source`, `allow` `icmp` permits ping, `udp` rules are ignored (load balancers listen on TCP) and `deny` rules apply as they are. Unlike on a server, traffic that matches no rule is **denied**.",
 		Attributes: map[string]schema.Attribute{
 			"id": schema.StringAttribute{Computed: true, MarkdownDescription: "Load balancer ID (uuid).", PlanModifiers: keep},
 			"name": schema.StringAttribute{
 				Required:            true,
-				MarkdownDescription: "Display name. Changing it **forces a new load balancer**.",
-				PlanModifiers:       []planmodifier.String{stringplanmodifier.RequiresReplace()},
+				MarkdownDescription: "Display name. **Mutable** — renamed in place.",
 				Validators:          []validator.String{stringvalidator.LengthBetween(1, 120)},
 			},
 			"load_balancer_type": schema.StringAttribute{
@@ -177,6 +179,11 @@ func (r *loadBalancerResource) Schema(_ context.Context, _ resource.SchemaReques
 				Optional: true, Computed: true,
 				MarkdownDescription: projectIDDescription,
 				PlanModifiers:       projectIDModifiers(),
+			},
+			"firewall_id": schema.StringAttribute{
+				Optional: true, Computed: true,
+				MarkdownDescription: "The firewall that decides who may reach the listener ports — see **Firewall** above. Set it to a `tres_firewall` ID (`tres_firewall.<name>.id`) to apply that firewall — at creation, or **in place** later. Set it to `\"\"` to remove the firewall: the listener ports are open to everyone again (one assigned outside Terraform afterwards then shows up as a change). **Left out**, Terraform does not manage the firewall: whatever is applied — e.g. assigned in the panel — stays as it is and is only reported here (`\"\"` = none); a load balancer Terraform creates (or recreates) then starts without one.",
+				PlanModifiers:       keep,
 			},
 			"status":        schema.StringAttribute{Computed: true, MarkdownDescription: "Status (`provisioning`, `active`, `migrating`, `error`, `suspended`)."},
 			"region":        schema.StringAttribute{Computed: true, MarkdownDescription: "Region the load balancer runs in (as reported by the API).", PlanModifiers: keep},
@@ -228,6 +235,9 @@ func (r *loadBalancerResource) Create(ctx context.Context, req resource.CreateRe
 	}
 	if known(plan.ProjectID) {
 		body["project_id"] = plan.ProjectID.ValueInt64()
+	}
+	if known(plan.FirewallID) && plan.FirewallID.ValueString() != "" { // "" = no firewall
+		body["firewall_id"] = plan.FirewallID.ValueString()
 	}
 
 	var out loadBalancerEnvelope
@@ -312,20 +322,52 @@ func (r *loadBalancerResource) ModifyPlan(ctx context.Context, req resource.Modi
 	planLocationReplace(ctx, r.client, "location", plan.Location, state.Location, state.Region, req.Private, resp)
 }
 
-// Update — every argument forces a new load balancer. In place only: another spelling of the same type or
-// region, and a project_id adopted into a state that had none (older provider versions).
+// Update — name and a configured firewall_id change in place (PUT /load-balancers/{id}, only the changed
+// fields; an explicit null firewall_id — configured as "" — removes the firewall; left out of the
+// configuration it plans the prior value and is not sent). Also in place: another spelling of the same
+// type or region, and a project_id adopted into a state that had none (older provider versions). Every
+// other argument forces a new load balancer.
 func (r *loadBalancerResource) Update(ctx context.Context, req resource.UpdateRequest, resp *resource.UpdateResponse) {
-	var plan loadBalancerModel
+	var plan, state loadBalancerModel
+	var cfgFirewall types.String
 	resp.Diagnostics.Append(req.Plan.Get(ctx, &plan)...)
+	resp.Diagnostics.Append(req.State.Get(ctx, &state)...)
+	resp.Diagnostics.Append(req.Config.GetAttribute(ctx, path.Root("firewall_id"), &cfgFirewall)...)
 	if resp.Diagnostics.HasError() {
 		return
 	}
-	lb, err := getLoadBalancer(ctx, r.client, plan.ID.ValueString())
-	if err != nil {
-		resp.Diagnostics.AddError("Load balancer could not be read", err.Error())
-		return
+	id := state.ID.ValueString()
+
+	put := map[string]any{}
+	if !plan.Name.Equal(state.Name) {
+		put["label"] = plan.Name.ValueString()
 	}
+	if known(plan.FirewallID) && !plan.FirewallID.Equal(state.FirewallID) {
+		put["firewall_id"] = refIDBody(plan.FirewallID)
+	}
+
+	var lb loadBalancerAPI
+	if len(put) > 0 {
+		var out loadBalancerEnvelope
+		if err := r.client.Put(ctx, "/load-balancers/"+id, put, &out); err != nil {
+			title := "Load balancer could not be renamed"
+			if _, ok := put["firewall_id"]; ok {
+				title = "Load balancer firewall could not be changed"
+			}
+			resp.Diagnostics.AddError(title, err.Error())
+			return
+		}
+		lb = out.LoadBalancer
+	} else {
+		var err error
+		if lb, err = getLoadBalancer(ctx, r.client, id); err != nil {
+			resp.Diagnostics.AddError("Load balancer could not be read", err.Error())
+			return
+		}
+	}
+	plannedFirewall := plan.FirewallID
 	r.apply(&plan, lb)
+	plan.FirewallID = firewallIDAfterUpdate(cfgFirewall, plannedFirewall, plan.FirewallID)
 	resp.Diagnostics.Append(resp.State.Set(ctx, plan)...)
 	resp.Diagnostics.Append(clearImported(ctx, resp.Private)...)
 }
@@ -345,9 +387,11 @@ func (r *loadBalancerResource) ImportState(ctx context.Context, req resource.Imp
 	importStateWithAdoption(ctx, req, resp, path.Root("id"))
 }
 
-// apply — computed fields from the API; name / type / location / algorithm stay as configured.
+// apply — computed fields (and firewall_id, "" = none) from the API; name / type / location / algorithm
+// stay as configured (Read follows real changes of name, type and algorithm).
 func (r *loadBalancerResource) apply(m *loadBalancerModel, lb loadBalancerAPI) {
 	m.ID = types.StringValue(lb.ID)
+	m.FirewallID = firewallIDValue(m.FirewallID, lb.FirewallID)
 	m.Status = types.StringValue(lb.Status)
 	m.Region = types.StringValue(lb.Region)
 	m.IPv4Address = types.StringValue(lb.IPv4)

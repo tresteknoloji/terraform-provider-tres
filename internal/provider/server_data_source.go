@@ -5,6 +5,7 @@ import (
 
 	"github.com/hashicorp/terraform-plugin-framework/datasource"
 	"github.com/hashicorp/terraform-plugin-framework/datasource/schema"
+	"github.com/hashicorp/terraform-plugin-framework/diag"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 )
 
@@ -24,6 +25,8 @@ type serverDSModel struct {
 	IPv4Address  types.String  `tfsdk:"ipv4_address"`
 	IPv6Address  types.String  `tfsdk:"ipv6_address"`
 	MonthlyPrice types.Float64 `tfsdk:"monthly_price"`
+	FirewallID   types.String  `tfsdk:"firewall_id"`
+	Networks     types.List    `tfsdk:"networks"`
 }
 
 func (d *serverDataSource) Metadata(_ context.Context, req datasource.MetadataRequest, resp *datasource.MetadataResponse) {
@@ -45,6 +48,17 @@ func (d *serverDataSource) Schema(_ context.Context, _ datasource.SchemaRequest,
 			"ipv4_address":  schema.StringAttribute{Computed: true, MarkdownDescription: "Primary IPv4 address."},
 			"ipv6_address":  schema.StringAttribute{Computed: true, MarkdownDescription: "IPv6 address."},
 			"monthly_price": schema.Float64Attribute{Computed: true, MarkdownDescription: "Monthly price."},
+			"firewall_id":   schema.StringAttribute{Computed: true, MarkdownDescription: "ID of the firewall applied to the server (null = none)."},
+			"networks": schema.ListNestedAttribute{
+				Computed:            true,
+				MarkdownDescription: "Private networks the server is attached to.",
+				NestedObject: schema.NestedAttributeObject{Attributes: map[string]schema.Attribute{
+					"id":     schema.StringAttribute{Computed: true, MarkdownDescription: "Network ID (uuid)."},
+					"name":   schema.StringAttribute{Computed: true, MarkdownDescription: "Network name."},
+					"ip":     schema.StringAttribute{Computed: true, MarkdownDescription: "The server's private IPv4 address in the network."},
+					"status": schema.StringAttribute{Computed: true, MarkdownDescription: "Attachment status."},
+				}},
+			},
 		},
 	}
 }
@@ -78,6 +92,13 @@ func (d *serverDataSource) Read(ctx context.Context, req datasource.ReadRequest,
 	cfg.IPv4Address = types.StringValue(s.PrimaryIP)
 	cfg.IPv6Address = types.StringValue(s.IPv6)
 	cfg.MonthlyPrice = types.Float64Value(s.MonthlyPrice)
+	cfg.FirewallID = refIDValue(types.StringNull(), s.FirewallID)
+	var diags diag.Diagnostics
+	cfg.Networks, diags = serverNetworksValue(s.Networks)
+	resp.Diagnostics.Append(diags...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
 	resp.Diagnostics.Append(resp.State.Set(ctx, cfg)...)
 }
 

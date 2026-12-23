@@ -10,18 +10,19 @@ API (`/api/v1`, Bearer token).
 ## Resources & data sources
 | Type | Name | Description |
 |---|---|---|
-| resource | `tres_server` | Cloud server — a plan (`server_type`) or a custom size (`vcpu` + `ram_gb` + `disk_gb`). Name and size update **in place**; other fields replace |
+| resource | `tres_server` | Cloud server — a plan (`server_type`) or a custom size (`vcpu` + `ram_gb` + `disk_gb`). Name, size and `firewall_id` update **in place**; other fields replace |
 | resource | `tres_volume` | Block volume — independent disk (`size_gb` grows in place) |
 | resource | `tres_volume_attachment` | Attaches a volume to a server (hot-plug; detach on destroy) |
-| resource | `tres_load_balancer` | Managed load balancer (IPv4 + IPv6, flat monthly price) |
+| resource | `tres_load_balancer` | Managed load balancer (IPv4 + IPv6, flat monthly price; `firewall_id` for the listener ports) |
 | resource | `tres_load_balancer_listener` | Listener — `tcp` / `http` / `https` port of a load balancer |
 | resource | `tres_load_balancer_target` | Target — one of your servers or an IP address |
 | resource | `tres_load_balancer_certificate` | TLS certificate for `https` listeners |
 | resource | `tres_ssh_key` | SSH key |
 | resource | `tres_floating_ip` | Portable IP (attach with `server`, reverse DNS via `rdns`) |
-| resource | `tres_firewall` | Firewall group (`rule` list; create/update/delete) |
+| resource | `tres_firewall` | Firewall group (`rule` list; applied with `firewall_id` on servers and load balancers) |
 | resource | `tres_snapshot` | Server snapshot |
 | resource | `tres_network` | Private network (VPC / VXLAN) |
+| resource | `tres_network_attachment` | Attaches a server to a private network (private IP — automatic or fixed) |
 | resource | `tres_database` | Managed database — MySQL / PostgreSQL / Valkey / MongoDB (create/resize/backup/firewall/delete) |
 | resource | `tres_kubernetes` | Managed Kubernetes cluster (scale / autoscale in place, kubeconfig output) |
 | resource | `tres_bucket` | S3-compatible object-storage bucket (name/public/quota; returns `endpoint`+`region`) |
@@ -69,10 +70,13 @@ resource "tres_server" "web" {
 | Argument | Change behavior |
 |---|---|
 | `tres_server.name` | In place — renames the server |
+| `tres_server.firewall_id` | In place — a firewall ID applies it, `""` removes it; left out, the firewall is not managed (one assigned in the panel stays) |
 | `tres_server.server_type` or `vcpu` / `ram_gb` / `disk_gb` | In place — resizes (the disk only grows; a smaller disk fails at plan time) |
 | every other `tres_server` argument | Forces replacement |
 | `tres_volume.size_gb` | In place — grows only |
-| `tres_load_balancer` and its listeners / targets / certificates | No in-place updates — a change replaces the object |
+| `tres_load_balancer.name` / `firewall_id` | In place (`firewall_id` as on a server) |
+| other `tres_load_balancer` arguments, its listeners / targets / certificates | A change replaces the object |
+| `tres_network_attachment` (any argument) | Detach + attach again |
 | a configured `project_id` | Forces replacement (resources cannot move between projects) |
 
 `terraform plan` always shows whether a change updates in place (`~`) or replaces (`-/+`).
@@ -85,6 +89,7 @@ SSH keys, certificate PEMs) are adopted from the configuration on the next apply
 terraform import tres_server.web <server-uuid>
 terraform import tres_load_balancer_listener.https <load-balancer-uuid>/<listener-id>
 terraform import tres_volume_attachment.data <volume-uuid>/<server-uuid>
+terraform import tres_network_attachment.web <network-uuid>/<server-uuid>
 ```
 
 ## Tests
@@ -142,9 +147,17 @@ provider "aws" {
 ## Notes
 - IDs are `uuid` (brand-safe; the internal id never leaks).
 - `tres_server.root_password` is only returned on creation — an SSH key is recommended.
-- `tres_firewall`: traffic that matches no rule is **allowed** — end the `rule` list with
+- `tres_firewall`: apply it with `firewall_id` on `tres_server` / `tres_load_balancer` (`""` removes
+  the firewall; left out, Terraform does not manage it and a firewall assigned in the panel stays —
+  `firewall_id` then only reports it, `""` = none); `server_ids` and `load_balancer_ids` show where it
+  is applied. On a server, traffic that matches no rule is
+  **allowed** — end the `rule` list with
   `{ action = "deny", protocol = "any", source = "0.0.0.0/0", priority = 9999 }` to let through only
-  what you allow. Assign groups to servers in the panel.
+  what you allow. On a load balancer only the listener ports are ever open: without a firewall they
+  are open to everyone; with one, its rules apply to the listener ports only and unmatched traffic is
+  denied.
+- `tres_network_attachment`: one per server and network; `ip` is optional (an automatic private
+  address otherwise). `tres_server.networks` and `tres_network.servers` list the attachments.
 - `tres_load_balancer`: listeners, targets and certificates are separate resources; the load balancer
   is created without the default listener. A certificate in use by an `https` listener cannot be
   deleted — Terraform removes the listener first.

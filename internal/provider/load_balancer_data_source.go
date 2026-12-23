@@ -28,6 +28,7 @@ type loadBalancerDSModel struct {
 	IPv4Address  types.String  `tfsdk:"ipv4_address"`
 	IPv6Address  types.String  `tfsdk:"ipv6_address"`
 	ProjectID    types.Int64   `tfsdk:"project_id"`
+	FirewallID   types.String  `tfsdk:"firewall_id"`
 	MonthlyPrice types.Float64 `tfsdk:"monthly_price"`
 	Currency     types.String  `tfsdk:"currency"`
 	TrafficTb    types.Float64 `tfsdk:"traffic_tb"`
@@ -70,6 +71,7 @@ func (d *loadBalancerDataSource) Schema(_ context.Context, _ datasource.SchemaRe
 			"ipv4_address":       schema.StringAttribute{Computed: true, MarkdownDescription: "Public IPv4 address."},
 			"ipv6_address":       schema.StringAttribute{Computed: true, MarkdownDescription: "Public IPv6 address."},
 			"project_id":         schema.Int64Attribute{Computed: true, MarkdownDescription: "Project ID."},
+			"firewall_id":        schema.StringAttribute{Computed: true, MarkdownDescription: "ID of the firewall that decides who may reach the listener ports (null = the listener ports are open to everyone)."},
 			"monthly_price":      schema.Float64Attribute{Computed: true, MarkdownDescription: "Flat monthly price."},
 			"currency":           schema.StringAttribute{Computed: true, MarkdownDescription: "Currency."},
 			"traffic_tb":         schema.Float64Attribute{Computed: true, MarkdownDescription: "Included traffic (TB per month)."},
@@ -142,6 +144,7 @@ func (d *loadBalancerDataSource) Read(ctx context.Context, req datasource.ReadRe
 	cfg.IPv4Address = types.StringValue(lb.IPv4)
 	cfg.IPv6Address = types.StringValue(lb.IPv6)
 	cfg.ProjectID = int64PtrValue(lb.ProjectID)
+	cfg.FirewallID = refIDValue(types.StringNull(), lb.FirewallID)
 	cfg.MonthlyPrice = float64PtrValue(lb.MonthlyPrice)
 	cfg.Currency = types.StringValue(lb.Currency)
 	cfg.TrafficTb = float64PtrValue(lb.TrafficTb)
