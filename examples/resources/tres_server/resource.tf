@@ -39,6 +39,10 @@ resource "tres_server" "web" {
     runcmd:
       - systemctl enable --now nginx
   EOT
+
+  # IP source (optional): "byoip" (the default) takes the IP addresses from your own IP block (BYOIP)
+  # first, "shared" always from the Tres pool. Applies at creation only — changing it recreates the server.
+  # ip_source = "shared"
 }
 
 # A custom size instead of a plan: set vcpu, ram_gb and disk_gb together (no server_type).
@@ -59,6 +63,10 @@ resource "tres_server" "worker" {
 # removing it — or adding it to an existing server — changes nothing on the server. Keep a server when
 # its user data changes with `lifecycle { ignore_changes = [user_data] }`. Up to 256 KB: a #cloud-config
 # document or a script starting with #! — e.g. user_data = file("cloud-init.yaml").
+# `ip_source` decides where a new server's IP addresses come from: "byoip" (the default — your own IP
+# block first, not billed; the Tres pool, billed, when you have none or it is full) or "shared" (always
+# the Tres pool). Changing it recreates the server; removing it, or adding it to an existing server,
+# changes nothing on the server.
 # Without `firewall_id`, Terraform does not manage the firewall: one assigned in the panel stays as it
 # is (`tres_server.<name>.firewall_id` reports it, "" = none); `firewall_id = ""` removes it.
 # Private networks: attach the server with tres_network_attachment.

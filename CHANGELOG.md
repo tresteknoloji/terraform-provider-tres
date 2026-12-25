@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.11.0 (2026-12-25)
+
+Needs version 1.15.0 of the Tres API.
+
+### New
+
+- **IP source on servers:** `ip_source` on `tres_server` — where a new server's IP addresses come
+  from: `byoip` (the default, the same as leaving it out: your own IP block (BYOIP) first, not
+  billed; the Tres pool, billed, when you have no block or it is full) or `shared` (always the Tres
+  pool, billed — even when you have a BYOIP block). It applies at creation only and the API does not
+  return it: it lives in the Terraform state only. Changing a set value recreates the server (with
+  new IP addresses); removing it, or adding it to an existing or imported server, is only recorded —
+  the server keeps its addresses and a warning says so. Any other value is rejected at plan time.
+
 ## 0.10.0 (2026-12-23)
 
 Needs version 1.14.0 of the Tres API.

@@ -627,6 +627,13 @@ func (f *fakeAPI) createServer(w http.ResponseWriter, body map[string]any) {
 			}
 		}
 	}
+	// ip_source (where the IP addresses come from) is checked, used at creation only and never returned.
+	if src, set := body["ip_source"]; set && src != nil && src != "byoip" && src != "shared" {
+		f.writeErrDetails(w, http.StatusUnprocessableEntity, "validation_failed",
+			"Geçersiz istek: ip_source byoip ya da shared olmalı.",
+			map[string]any{"ip_source": []string{"ip_source byoip ya da shared olmalı."}})
+		return
+	}
 	s := &fakeServer{pending: 1}
 	s.api = serverAPI{ID: f.newID(), Name: str(body, "name"), Status: "provisioning", Region: loc.Label, Image: "Ubuntu 24.04 LTS", ProjectID: projectID}
 	if name := str(body, "server_type"); name != "" {

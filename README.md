@@ -73,6 +73,7 @@ resource "tres_server" "web" {
 | `tres_server.firewall_id` | In place — a firewall ID applies it, `""` removes it; left out, the firewall is not managed (one assigned in the panel stays) |
 | `tres_server.server_type` or `vcpu` / `ram_gb` / `disk_gb` | In place — resizes (the disk only grows; a smaller disk fails at plan time) |
 | `tres_server.user_data` | Forces replacement — cloud-init runs only at creation; removing it, or adding it to an existing or imported server, is only recorded |
+| `tres_server.ip_source` | Forces replacement — the IP source applies only at creation; removing it, or adding it to an existing or imported server, is only recorded |
 | every other `tres_server` argument | Forces replacement |
 | `tres_volume.size_gb` | In place — grows only |
 | `tres_load_balancer.name` / `firewall_id` | In place (`firewall_id` as on a server) |
@@ -85,8 +86,8 @@ resource "tres_server" "web" {
 ## Importing
 Every resource supports `terraform import` (or an `import` block); most have a matching data source so
 you can read an object's attributes first. Arguments the API does not return (image slug, password,
-SSH keys, cloud-init `user_data`, certificate PEMs) are adopted from the configuration on the next
-apply — no replacement:
+SSH keys, cloud-init `user_data`, the IP source `ip_source`, certificate PEMs) are adopted from the
+configuration on the next apply — no replacement:
 ```bash
 terraform import tres_server.web <server-uuid>
 terraform import tres_load_balancer_listener.https <load-balancer-uuid>/<listener-id>
@@ -153,6 +154,11 @@ provider "aws" {
   `#!` script, up to 256 KB, Linux images only (`supports_user_data` in `GET /api/v1/images`). It is
   **sensitive** and never returned by the API (kept in the state only). Changing it recreates the
   server; `lifecycle { ignore_changes = [user_data] }` keeps the server instead.
+- `tres_server.ip_source`: where a new server's IP addresses come from — `byoip` (the default: your
+  own IP block (BYOIP, requested in the panel) first, not billed; the Tres pool, billed, when you have
+  no block or it is full) or `shared` (always the Tres pool, billed). It applies at creation only and
+  is never returned by the API (kept in the state only); the addresses the server got are in
+  `ipv4_address` / `ipv6_address`. Changing it recreates the server.
 - `tres_firewall`: apply it with `firewall_id` on `tres_server` / `tres_load_balancer` (`""` removes
   the firewall; left out, Terraform does not manage it and a firewall assigned in the panel stays —
   `firewall_id` then only reports it, `""` = none); `server_ids` and `load_balancer_ids` show where it

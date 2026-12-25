@@ -3,12 +3,12 @@
 page_title: "tres_server Resource - terraform-provider-tres"
 subcategory: ""
 description: |-
-  A cloud server (virtual machine). Size it either with a plan (server_type) or with a custom size (vcpu + ram_gb + disk_gb). name, the plan, the custom size and a configured firewall_id are updated in place (rename / resize / firewall change — the server is NOT destroyed; the disk only grows). Changing location, image, ipv4, ipv6, ssh_keys, password, a configured project_id or a set user_data forces the server to be recreated. Run cloud-init at the first boot with user_data. Attach the server to private networks with tres_network_attachment.
+  A cloud server (virtual machine). Size it either with a plan (server_type) or with a custom size (vcpu + ram_gb + disk_gb). name, the plan, the custom size and a configured firewall_id are updated in place (rename / resize / firewall change — the server is NOT destroyed; the disk only grows). Changing location, image, ipv4, ipv6, ssh_keys, password, a configured project_id, a set user_data or a set ip_source forces the server to be recreated. Run cloud-init at the first boot with user_data; choose where the IP addresses come from (your own IP block or the Tres pool) with ip_source. Attach the server to private networks with tres_network_attachment.
 ---
 
 # tres_server (Resource)
 
-A **cloud server** (virtual machine). Size it either with a plan (`server_type`) or with a custom size (`vcpu` + `ram_gb` + `disk_gb`). `name`, the plan, the custom size and a configured `firewall_id` are updated **in place** (rename / resize / firewall change — the server is NOT destroyed; the disk only grows). Changing `location`, `image`, `ipv4`, `ipv6`, `ssh_keys`, `password`, a configured `project_id` or a set `user_data` forces the server to be recreated. Run cloud-init at the first boot with `user_data`. Attach the server to private networks with `tres_network_attachment`.
+A **cloud server** (virtual machine). Size it either with a plan (`server_type`) or with a custom size (`vcpu` + `ram_gb` + `disk_gb`). `name`, the plan, the custom size and a configured `firewall_id` are updated **in place** (rename / resize / firewall change — the server is NOT destroyed; the disk only grows). Changing `location`, `image`, `ipv4`, `ipv6`, `ssh_keys`, `password`, a configured `project_id`, a set `user_data` or a set `ip_source` forces the server to be recreated. Run cloud-init at the first boot with `user_data`; choose where the IP addresses come from (your own IP block or the Tres pool) with `ip_source`. Attach the server to private networks with `tres_network_attachment`.
 
 ## Example Usage
 
@@ -54,6 +54,10 @@ resource "tres_server" "web" {
     runcmd:
       - systemctl enable --now nginx
   EOT
+
+  # IP source (optional): "byoip" (the default) takes the IP addresses from your own IP block (BYOIP)
+  # first, "shared" always from the Tres pool. Applies at creation only — changing it recreates the server.
+  # ip_source = "shared"
 }
 
 # A custom size instead of a plan: set vcpu, ram_gb and disk_gb together (no server_type).
@@ -74,6 +78,10 @@ resource "tres_server" "worker" {
 # removing it — or adding it to an existing server — changes nothing on the server. Keep a server when
 # its user data changes with `lifecycle { ignore_changes = [user_data] }`. Up to 256 KB: a #cloud-config
 # document or a script starting with #! — e.g. user_data = file("cloud-init.yaml").
+# `ip_source` decides where a new server's IP addresses come from: "byoip" (the default — your own IP
+# block first, not billed; the Tres pool, billed, when you have none or it is full) or "shared" (always
+# the Tres pool). Changing it recreates the server; removing it, or adding it to an existing server,
+# changes nothing on the server.
 # Without `firewall_id`, Terraform does not manage the firewall: one assigned in the panel stays as it
 # is (`tres_server.<name>.firewall_id` reports it, "" = none); `firewall_id = ""` removes it.
 # Private networks: attach the server with tres_network_attachment.
@@ -99,6 +107,7 @@ output "web_ipv4" {
 - `backup_retention` (Number) How many automatic backups to keep — newest N, older pruned (default `7`). Applies when `backup_auto = true`.
 - `disk_gb` (Number) Custom size: disk in GB (20–1024). **Mutable, grow only** — a value smaller than the current disk is rejected at plan time. With `server_type` it is read from the plan.
 - `firewall_id` (String) The firewall of the server. Set it to a `tres_firewall` ID (`tres_firewall.<name>.id`) to apply that firewall — right after the server is created, or **in place** later (the server is not recreated). Set it to `""` to remove the firewall (one assigned outside Terraform afterwards then shows up as a change). **Left out**, Terraform does not manage the firewall: whatever is applied — e.g. assigned in the panel — stays as it is and is only reported here (`""` = none); a server Terraform creates (or recreates) then starts without one. On a server, traffic that matches no rule is allowed — see `tres_firewall`.
+- `ip_source` (String) Where the server's IP addresses come from, at creation: `byoip` (the default — the account's own IP block (BYOIP), not billed, first; the Tres pool, billed, when the account has no block or the block is full) or `shared` (always the Tres pool, billed — even when the account has a BYOIP block). Left out, the default applies. The API does not return it — it is kept in the Terraform state only; the addresses the server got are in `ipv4_address` / `ipv6_address`. Changing a set value **forces a new server** (with new IP addresses). Removing it, or adding it to an existing or imported server, is only recorded — the server keeps its addresses (a warning says so).
 - `ipv4` (Boolean) Attach a primary IPv4 address (default `true`). Changing it **forces a new server**.
 - `ipv6` (Boolean) Attach an IPv6 address (default `false`). Changing it **forces a new server**.
 - `password` (String, Sensitive) Root password (generated if empty). Changing it **forces a new server**.

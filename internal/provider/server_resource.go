@@ -40,6 +40,7 @@ type serverModel struct {
 	IPv6         types.Bool    `tfsdk:"ipv6"`
 	Password     types.String  `tfsdk:"password"`
 	UserData     types.String  `tfsdk:"user_data"` // cloud-init — sent at creation only; the API never returns it
+	IPSource     types.String  `tfsdk:"ip_source"` // byoip | shared — sent at creation only; the API never returns it
 	ProjectID    types.Int64   `tfsdk:"project_id"`
 	FirewallID   types.String  `tfsdk:"firewall_id"`
 	Status       types.String  `tfsdk:"status"`
@@ -140,7 +141,7 @@ func (r *serverResource) Schema(_ context.Context, _ resource.SchemaRequest, res
 	keepStr := []planmodifier.String{stringplanmodifier.UseStateForUnknown()}
 
 	resp.Schema = schema.Schema{
-		MarkdownDescription: "A **cloud server** (virtual machine). Size it either with a plan (`server_type`) or with a custom size (`vcpu` + `ram_gb` + `disk_gb`). `name`, the plan, the custom size and a configured `firewall_id` are updated **in place** (rename / resize / firewall change — the server is NOT destroyed; the disk only grows). Changing `location`, `image`, `ipv4`, `ipv6`, `ssh_keys`, `password`, a configured `project_id` or a set `user_data` forces the server to be recreated. Run cloud-init at the first boot with `user_data`. Attach the server to private networks with `tres_network_attachment`.",
+		MarkdownDescription: "A **cloud server** (virtual machine). Size it either with a plan (`server_type`) or with a custom size (`vcpu` + `ram_gb` + `disk_gb`). `name`, the plan, the custom size and a configured `firewall_id` are updated **in place** (rename / resize / firewall change — the server is NOT destroyed; the disk only grows). Changing `location`, `image`, `ipv4`, `ipv6`, `ssh_keys`, `password`, a configured `project_id`, a set `user_data` or a set `ip_source` forces the server to be recreated. Run cloud-init at the first boot with `user_data`; choose where the IP addresses come from (your own IP block or the Tres pool) with `ip_source`. Attach the server to private networks with `tres_network_attachment`.",
 		Attributes: map[string]schema.Attribute{
 			"id":   schema.StringAttribute{Computed: true, MarkdownDescription: "Server ID (uuid).", PlanModifiers: keepStr},
 			"name": schema.StringAttribute{Required: true, MarkdownDescription: "Server name (hostname). **Mutable** — a change renames the server in place (no replacement)."},
@@ -206,6 +207,16 @@ func (r *serverResource) Schema(_ context.Context, _ resource.SchemaRequest, res
 					"To keep a server when its user data changes, add `lifecycle { ignore_changes = [user_data] }`.",
 				PlanModifiers: []planmodifier.String{userDataReplace{}},
 				Validators:    []validator.String{userDataValidator{}},
+			},
+			"ip_source": schema.StringAttribute{
+				Optional: true,
+				MarkdownDescription: "Where the server's IP addresses come from, at creation: `byoip` (the default — the account's own IP block (BYOIP), not billed, first; " +
+					"the Tres pool, billed, when the account has no block or the block is full) or `shared` (always the Tres pool, billed — even when the account has a BYOIP block). " +
+					"Left out, the default applies. The API does not return it — it is kept in the Terraform state only; the addresses the server got are in `ipv4_address` / `ipv6_address`. " +
+					"Changing a set value **forces a new server** (with new IP addresses). " +
+					"Removing it, or adding it to an existing or imported server, is only recorded — the server keeps its addresses (a warning says so).",
+				PlanModifiers: []planmodifier.String{ipSourceReplace{}},
+				Validators:    []validator.String{stringvalidator.OneOf(ipSourceBYOIP, ipSourceShared)},
 			},
 			"project_id": schema.Int64Attribute{
 				Optional: true, Computed: true,
@@ -302,7 +313,7 @@ func (r *serverResource) ModifyPlan(ctx context.Context, req resource.ModifyPlan
 // user_data): a replacement found so far, or a change of an argument that forces one. It errs on the side
 // of yes — a false positive only costs one GET /images.
 func serverMayBeRecreated(plan, state serverModel, resp *resource.ModifyPlanResponse) bool {
-	return len(resp.RequiresReplace) > 0 || userDataReplaces(state.UserData, plan.UserData) ||
+	return len(resp.RequiresReplace) > 0 || userDataReplaces(state.UserData, plan.UserData) || ipSourceReplaces(state.IPSource, plan.IPSource) ||
 		!plan.Image.Equal(state.Image) || !plan.SSHKeys.Equal(state.SSHKeys) ||
 		!plan.IPv4.Equal(state.IPv4) || !plan.IPv6.Equal(state.IPv6) ||
 		!plan.Password.Equal(state.Password) || !plan.ProjectID.Equal(state.ProjectID)
@@ -400,6 +411,9 @@ func (r *serverResource) Create(ctx context.Context, req resource.CreateRequest,
 	}
 	if userDataSet(plan.UserData) { // blank = none
 		body["user_data"] = plan.UserData.ValueString()
+	}
+	if ipSourceSet(plan.IPSource) { // left out = the API's default (byoip)
+		body["ip_source"] = plan.IPSource.ValueString()
 	}
 	if known(plan.ProjectID) {
 		body["project_id"] = plan.ProjectID.ValueInt64()
@@ -559,6 +573,10 @@ func (r *serverResource) Update(ctx context.Context, req resource.UpdateRequest,
 	// see userDataReplaces). Added to a server that had none, it is recorded only — say so.
 	if !userDataSet(state.UserData) && userDataSet(plan.UserData) {
 		resp.Diagnostics.Append(userDataNotRunWarning(plan.Name.ValueString()))
+	}
+	// ip_source likewise: it only decides where a new server's addresses come from.
+	if !ipSourceSet(state.IPSource) && ipSourceSet(plan.IPSource) {
+		resp.Diagnostics.Append(ipSourceNotAppliedWarning(plan.Name.ValueString()))
 	}
 }
 

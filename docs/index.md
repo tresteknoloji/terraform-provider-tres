@@ -82,6 +82,7 @@ recreate the resource. `terraform plan` always tells you which: in place (`~`) o
 | `tres_server.server_type`, or the custom size `vcpu` / `ram_gb` / `disk_gb` | In place — resizes the server; the disk only grows (a smaller disk is rejected at plan time) |
 | `tres_server.location`, `image`, `ssh_keys`, `password`, `ipv4`, `ipv6` | Forces a new server |
 | `tres_server.user_data` | Forces a new server — cloud-init runs only at creation; removing it, or adding it to an existing or imported server, is only recorded |
+| `tres_server.ip_source` | Forces a new server — the IP source applies only at creation; removing it, or adding it to an existing or imported server, is only recorded |
 | `tres_volume.size_gb` | In place — grows only |
 | `tres_volume_attachment.server_id` / `volume_id` | Moves the volume — detach + attach |
 | `tres_network_attachment` (any argument) | Detach + attach again (with the new address) |
@@ -98,11 +99,11 @@ recreate the resource. `terraform plan` always tells you which: in place (`~`) o
 Every resource can be adopted into Terraform state — with `terraform import` or an `import` block —
 and most have a matching **data source** (`data.tres_server`, `data.tres_load_balancer`, …) to read
 an object's attributes first. Arguments the API does not return (an image slug, a password, SSH
-keys, cloud-init `user_data`, certificate PEMs) are taken from your configuration on the first
-apply after the import, without recreating the resource. Sub-resources of a load balancer are
-imported as `<load_balancer_id>/<listener_id | target_id | certificate_id>`; a volume attachment as
-`<volume_id>/<server_id>`, a network attachment as `<network_id>/<server_id>`. See the import
-example on each resource's page.
+keys, cloud-init `user_data`, the IP source `ip_source`, certificate PEMs) are taken from your
+configuration on the first apply after the import, without recreating the resource. Sub-resources
+of a load balancer are imported as `<load_balancer_id>/<listener_id | target_id | certificate_id>`;
+a volume attachment as `<volume_id>/<server_id>`, a network attachment as `<network_id>/<server_id>`.
+See the import example on each resource's page.
 
 ## Errors and retries
 
