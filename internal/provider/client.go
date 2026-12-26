@@ -20,6 +20,11 @@ import (
 // (GET/PUT/DELETE) 502/503/504 and network errors are retried with exponential backoff as well. A POST
 // is only retried on 429 — the API rejects a throttled request before it is processed, so a retry
 // cannot create a duplicate.
+//
+// Busy resources: a 409 whose error code ends in `_busy` (`volume_busy`, `network_busy`) means the
+// resource is in the middle of another operation and the request was NOT applied. Any method is
+// retried after `Retry-After` until MaxBusyWait is used up (or ctx ends); these retries do not count
+// against MaxRetries.
 type Client struct {
 	Endpoint  string
 	Token     string
@@ -30,6 +35,8 @@ type Client struct {
 	MaxRetries int
 	// MaxRetryWait — upper bound for a single wait (Retry-After or backoff).
 	MaxRetryWait time.Duration
+	// MaxBusyWait: total time spent waiting on `*_busy` answers before giving up (0 disables it).
+	MaxBusyWait time.Duration
 
 	sleep func(ctx context.Context, d time.Duration) error // replaceable in tests
 }
@@ -42,6 +49,7 @@ func NewClient(endpoint, token string) *Client {
 		HTTP:         &http.Client{Timeout: 90 * time.Second},
 		MaxRetries:   5,
 		MaxRetryWait: 60 * time.Second,
+		MaxBusyWait:  10 * time.Minute,
 		sleep:        sleepCtx,
 	}
 }
@@ -141,22 +149,39 @@ func (c *Client) do(ctx context.Context, method, path string, body any, out any)
 func (c *Client) request(ctx context.Context, method, path string, payload []byte, accept string) ([]byte, error) {
 	idempotent := method == http.MethodGet || method == http.MethodPut || method == http.MethodDelete || method == http.MethodHead
 
-	for attempt := 0; ; attempt++ {
+	retries := 0                 // network errors, 429 and 5xx (bounded by MaxRetries)
+	var busyWaited time.Duration // `*_busy` answers (bounded by MaxBusyWait)
+	for {
 		status, header, data, err := c.send(ctx, method, path, payload, accept)
-		canRetry := attempt < c.MaxRetries && ctx.Err() == nil
+		canRetry := retries < c.MaxRetries && ctx.Err() == nil
 
 		if err != nil {
 			if idempotent && canRetry {
-				if werr := c.wait(ctx, c.backoff(attempt)); werr != nil {
+				if werr := c.wait(ctx, c.backoff(retries)); werr != nil {
 					return nil, err
 				}
+				retries++
 				continue
 			}
 			return nil, err
 		}
 
+		if status == http.StatusConflict {
+			if apiErr := parseAPIError(status, data); IsBusyCode(apiErr.Code) {
+				delay := c.busyDelay(header)
+				if ctx.Err() != nil || busyWaited+delay > c.MaxBusyWait {
+					return nil, apiErr
+				}
+				if werr := c.wait(ctx, delay); werr != nil {
+					return nil, apiErr
+				}
+				busyWaited += delay
+				continue
+			}
+		}
+
 		if canRetry && retryableStatus(status, idempotent) {
-			delay := c.backoff(attempt)
+			delay := c.backoff(retries)
 			if ra, ok := parseRetryAfter(header.Get("Retry-After"), time.Now()); ok {
 				delay = ra
 			}
@@ -166,6 +191,7 @@ func (c *Client) request(ctx context.Context, method, path string, payload []byt
 			if werr := c.wait(ctx, delay); werr != nil {
 				return nil, parseAPIError(status, data)
 			}
+			retries++
 			continue
 		}
 
@@ -215,6 +241,27 @@ func retryableStatus(status int, idempotent bool) bool {
 		return false
 	}
 	return status == http.StatusBadGateway || status == http.StatusServiceUnavailable || status == http.StatusGatewayTimeout
+}
+
+// IsBusyCode: the API's "resource is busy, the request was not applied, send it again" codes.
+func IsBusyCode(code string) bool { return strings.HasSuffix(code, "_busy") }
+
+// busyRetryDefault: wait between busy retries when the API sends no Retry-After.
+const busyRetryDefault = 5 * time.Second
+
+// busyDelay: the API's Retry-After (default 5s), at least 1s and at most MaxRetryWait.
+func (c *Client) busyDelay(header http.Header) time.Duration {
+	delay := busyRetryDefault
+	if ra, ok := parseRetryAfter(header.Get("Retry-After"), time.Now()); ok {
+		delay = ra
+	}
+	if delay > c.MaxRetryWait {
+		delay = c.MaxRetryWait
+	}
+	if delay < time.Second {
+		delay = time.Second
+	}
+	return delay
 }
 
 // backoff — 1s, 2s, 4s, … capped by MaxRetryWait.

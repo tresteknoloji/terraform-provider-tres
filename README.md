@@ -175,6 +175,9 @@ provider "aws" {
   deleted — Terraform removes the listener first.
 - Rate limits: HTTP 429 is retried after `Retry-After`. A server suspended by Tres is readable, but
   changes are refused with `server_suspended` (contact support).
+- Busy resources: HTTP 409 `volume_busy` / `network_busy` (a volume or a private network attachment
+  is in the middle of another operation; the request was not applied) is retried after
+  `Retry-After`, for up to 10 minutes per request.
 - `tres_database`: `plan_id` sets engine + version + compute — resolve it with
   `data.tres_database_plan` (engine+version+ram_gb) or look it up via `GET /api/v1/database-types`.
   Changing it **resizes** (the engine **and version** must stay the same; data is preserved — a

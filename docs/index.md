@@ -109,7 +109,10 @@ See the import example on each resource's page.
 
 The API is rate limited. Requests answered with HTTP 429 are retried automatically after the
 `Retry-After` delay the API sends; reads are also retried after temporary gateway errors
-(502/503/504). A resource that was deleted outside Terraform (HTTP 404) is planned again; any
+(502/503/504). A volume or a private network attachment that is in the middle of another operation
+(being attached, detached or resized) answers HTTP 409 `volume_busy` or `network_busy`: the request
+was not applied, so it is sent again after the `Retry-After` delay, for up to 10 minutes. A resource
+that was deleted outside Terraform (HTTP 404) is planned again; any
 other error fails the run with the API's message instead of silently dropping the resource from the
 state. A server suspended by Tres can still be read, but every change is refused
 (`server_suspended`) until it is reinstated — contact support.

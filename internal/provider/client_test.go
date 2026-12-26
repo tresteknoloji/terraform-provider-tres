@@ -246,3 +246,89 @@ func TestClientStopsWaitingWhenCancelled(t *testing.T) {
 		t.Fatalf("err = %v, hits = %d; want the 429 after one request", err, *hits)
 	}
 }
+
+// busyHandler: answers 409 <code> the first `busy` times (with Retry-After if set), then 200.
+func busyHandler(n *int32, busy int32, code, retryAfter string) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if atomic.AddInt32(n, 1) <= busy {
+			if retryAfter != "" {
+				w.Header().Set("Retry-After", retryAfter)
+			}
+			w.WriteHeader(http.StatusConflict)
+			_, _ = w.Write([]byte(`{"error":{"code":"` + code + `","message":"Blok depolama şu an başka bir işlemde.","details":{"retry_after":5}}}`))
+			return
+		}
+		_, _ = w.Write([]byte(`{"ok":true}`))
+	}
+}
+
+func TestClientRetriesBusyAnswersForAnyMethod(t *testing.T) {
+	var n int32
+	c, waits, hits := newTestClient(t, busyHandler(&n, 2, "volume_busy", "3"))
+	c.MaxRetries = 0 // busy retries have their own budget
+
+	// A POST is retried: a `*_busy` answer means the request was not applied.
+	if err := c.Post(context.Background(), "/volumes/v1/actions/attach", map[string]any{"server": "s1"}, nil); err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if *hits != 3 {
+		t.Fatalf("hits = %d, want 3 (two busy answers, then success)", *hits)
+	}
+	if len(*waits) != 2 || (*waits)[0] != 3*time.Second || (*waits)[1] != 3*time.Second {
+		t.Fatalf("waits = %v, want [3s 3s] (Retry-After)", *waits)
+	}
+}
+
+func TestClientBusyWithoutRetryAfterWaitsFiveSeconds(t *testing.T) {
+	var n int32
+	c, waits, _ := newTestClient(t, busyHandler(&n, 1, "network_busy", ""))
+	if err := c.Post(context.Background(), "/networks/n1/actions/attach", map[string]any{"server_id": "s1"}, nil); err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if len(*waits) != 1 || (*waits)[0] != 5*time.Second {
+		t.Fatalf("waits = %v, want [5s]", *waits)
+	}
+}
+
+func TestClientDoesNotRetryOtherConflicts(t *testing.T) {
+	var n int32
+	c, waits, hits := newTestClient(t, busyHandler(&n, 5, "already_attached", "1"))
+	err := c.Post(context.Background(), "/networks/n1/actions/attach", map[string]any{"server_id": "s1"}, nil)
+	if !IsConflict(err) || ErrorCode(err) != "already_attached" {
+		t.Fatalf("err = %v, want 409 already_attached", err)
+	}
+	if *hits != 1 || len(*waits) != 0 {
+		t.Fatalf("hits = %d, waits = %v; want a single request", *hits, *waits)
+	}
+}
+
+func TestClientGivesUpWhenTheBusyBudgetIsUsed(t *testing.T) {
+	var n int32
+	c, waits, _ := newTestClient(t, busyHandler(&n, 1000, "volume_busy", "5"))
+	c.MaxBusyWait = 12 * time.Second
+
+	err := c.Post(context.Background(), "/volumes/v1/actions/detach", nil, nil)
+	if ErrorCode(err) != "volume_busy" {
+		t.Fatalf("err = %v, want volume_busy after the budget", err)
+	}
+	if len(*waits) != 2 {
+		t.Fatalf("waits = %v, want two 5s waits within a 12s budget", *waits)
+	}
+	if !strings.Contains(err.Error(), "başka bir işlemde") {
+		t.Fatalf("err = %q, want the API message", err.Error())
+	}
+}
+
+func TestClientStopsBusyRetriesWhenTheContextEnds(t *testing.T) {
+	var n int32
+	c, _, hits := newTestClient(t, busyHandler(&n, 1000, "volume_busy", "1"))
+	ctx, cancel := context.WithCancel(context.Background())
+	c.sleep = func(context.Context, time.Duration) error { cancel(); return context.Canceled }
+
+	if err := c.Post(ctx, "/volumes/v1/actions/attach", nil, nil); ErrorCode(err) != "volume_busy" {
+		t.Fatalf("err = %v, want the busy error once the context ends", err)
+	}
+	if *hits != 1 {
+		t.Fatalf("hits = %d, want 1", *hits)
+	}
+}

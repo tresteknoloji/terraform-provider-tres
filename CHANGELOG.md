@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.12.0 (2026-12-26)
+
+Works best with version 1.17.0 of the Tres API, which sends the answers below.
+
+### Improved
+
+- **Busy volumes and networks are retried:** while a volume is being attached, detached or resized,
+  or a private network attachment is being added or removed, the API answers HTTP 409 `volume_busy`
+  or `network_busy` instead of failing with a generic error. The request was not applied, so the
+  provider waits for the `Retry-After` delay the API sends (5 seconds by default) and sends it again,
+  for up to 10 minutes per request or until the resource's timeout ends. Typical case: destroying and
+  recreating a `tres_network_attachment` (for example after changing `ip`) while the previous
+  detach is still running, or attaching a volume right after resizing it. Other 409 answers (such
+  as `already_attached`) are not retried.
+
 ## 0.11.0 (2026-12-25)
 
 Needs version 1.15.0 of the Tres API.
