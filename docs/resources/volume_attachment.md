@@ -3,12 +3,12 @@
 page_title: "tres_volume_attachment Resource - terraform-provider-tres"
 subcategory: ""
 description: |-
-  Attaches a tres_volume to a tres_server (hot-plug — no reboot). The volume and the server must be in the same region; the server must be running. apply waits until the volume is attached; destroy detaches it (the data stays on the volume) and waits until it is free again. Changing volume_id or server_id moves the volume (detach + attach).
+  Attaches a tres_volume to a tres_server (hot-plug - no reboot). The volume and the server must be in the same region; the server must be running. apply waits until the volume is attached; destroy detaches it (the data stays on the volume) and waits until it is free again. Changing volume_id or server_id moves the volume (detach + attach).
 ---
 
 # tres_volume_attachment (Resource)
 
-Attaches a `tres_volume` to a `tres_server` (hot-plug — no reboot). The volume and the server must be in the same region; the server must be running. `apply` waits until the volume is attached; `destroy` detaches it (the data stays on the volume) and waits until it is free again. Changing `volume_id` or `server_id` moves the volume (detach + attach).
+Attaches a `tres_volume` to a `tres_server` (hot-plug - no reboot). The volume and the server must be in the same region; the server must be running. `apply` waits until the volume is attached; `destroy` detaches it (the data stays on the volume) and waits until it is free again. Changing `volume_id` or `server_id` moves the volume (detach + attach).
 
 ## Example Usage
 
@@ -19,7 +19,7 @@ resource "tres_volume" "data" {
   region  = "tr-ist-1" # the server's region
 }
 
-# Hot-plugs the volume into the server (no reboot). Destroying the attachment detaches the volume —
+# Hot-plugs the volume into the server (no reboot). Destroying the attachment detaches the volume -
 # the data stays on it. Point server_id at another server to move the volume.
 resource "tres_volume_attachment" "data" {
   volume_id = tres_volume.data.id
@@ -27,7 +27,7 @@ resource "tres_volume_attachment" "data" {
 }
 
 output "data_device" {
-  value = tres_volume_attachment.data.device # e.g. /dev/vdb — format and mount it inside the server
+  value = tres_volume_attachment.data.device # e.g. /dev/vdb - format and mount it inside the server
 }
 ```
 
@@ -51,6 +51,6 @@ Import is supported using the following syntax:
 The [`terraform import` command](https://developer.hashicorp.com/terraform/cli/commands/import) can be used, for example:
 
 ```shell
-# Import an attachment as <volume_id>/<server_id> — or just <volume_id> for the server it is attached to.
+# Import an attachment as <volume_id>/<server_id> - or just <volume_id> for the server it is attached to.
 terraform import tres_volume_attachment.data 4d5e6f70-1a2b-3c4d-5e6f-7a8b9c0d1e2f/7b1e2c34-1a2b-4c3d-8e9f-0a1b2c3d4e5f
 ```

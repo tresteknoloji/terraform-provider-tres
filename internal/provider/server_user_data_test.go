@@ -27,7 +27,7 @@ import (
 
 const userDataNginx = "#cloud-config\npackages:\n  - nginx\nruncmd:\n  - systemctl enable --now nginx\n"
 
-// userDataServer — one server; extra is placed inside the resource block (e.g. a user_data line).
+// userDataServer - one server; extra is placed inside the resource block (e.g. a user_data line).
 func userDataServer(f *fakeAPI, image, extra string) string {
 	return f.providerConfig() + `
 resource "tres_server" "web" {
@@ -40,12 +40,12 @@ resource "tres_server" "web" {
 `
 }
 
-// userDataLine — `user_data = "<s>"` as an HCL string (escaped; the tests use no ${ or %{ sequences).
+// userDataLine - `user_data = "<s>"` as an HCL string (escaped; the tests use no ${ or %{ sequences).
 func userDataLine(s string) string {
 	return "  user_data = " + strconv.Quote(s) + "\n"
 }
 
-// allBodies — the JSON bodies of every "METHOD /path" request so far.
+// allBodies - the JSON bodies of every "METHOD /path" request so far.
 func (f *fakeAPI) allBodies(method, path string) []map[string]any {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -81,7 +81,7 @@ func TestServerUserData(t *testing.T) {
 				),
 			},
 			{
-				// The API never returns user_data: a refresh keeps the configured value — no diff.
+				// The API never returns user_data: a refresh keeps the configured value - no diff.
 				Config: userDataServer(f, "ubuntu-24.04", userDataLine(userDataNginx)),
 				ConfigPlanChecks: resource.ConfigPlanChecks{PreApply: []plancheck.PlanCheck{
 					plancheck.ExpectEmptyPlan(),
@@ -89,7 +89,7 @@ func TestServerUserData(t *testing.T) {
 			},
 			{
 				// CRLF line endings, a BOM and blank space around the text: the server would receive the same
-				// user data — recorded in place, the server is kept.
+				// user data - recorded in place, the server is kept.
 				Config: userDataServer(f, "ubuntu-24.04", userDataLine(crlf)),
 				ConfigPlanChecks: resource.ConfigPlanChecks{PreApply: []plancheck.PlanCheck{
 					plancheck.ExpectResourceAction(addr, plancheck.ResourceActionUpdate),
@@ -108,7 +108,7 @@ func TestServerUserData(t *testing.T) {
 				),
 			},
 			{
-				// Removed: nothing to undo on the server — in place.
+				// Removed: nothing to undo on the server - in place.
 				Config: userDataServer(f, "ubuntu-24.04", ""),
 				ConfigPlanChecks: resource.ConfigPlanChecks{PreApply: []plancheck.PlanCheck{
 					plancheck.ExpectResourceAction(addr, plancheck.ResourceActionUpdate),
@@ -116,7 +116,7 @@ func TestServerUserData(t *testing.T) {
 				Check: resource.TestCheckNoResourceAttr(addr, "user_data"),
 			},
 			{
-				// Added to the existing server: recorded only (a warning says it did not run) — in place.
+				// Added to the existing server: recorded only (a warning says it did not run) - in place.
 				Config: userDataServer(f, "ubuntu-24.04", userDataLine(userDataNginx)),
 				ConfigPlanChecks: resource.ConfigPlanChecks{PreApply: []plancheck.PlanCheck{
 					plancheck.ExpectResourceAction(addr, plancheck.ResourceActionUpdate),
@@ -136,7 +136,7 @@ func TestServerUserData(t *testing.T) {
 	}
 }
 
-// Without user_data — or with only blank space — the create request has no user_data. A script may be
+// Without user_data - or with only blank space - the create request has no user_data. A script may be
 // indented with tabs; an image that does not report supports_user_data (older API) is left to the API.
 func TestServerUserDataSentOnlyWhenSet(t *testing.T) {
 	f := newFakeAPI(t)
@@ -201,7 +201,7 @@ resource "tres_server" "script" {
 	})
 }
 
-// Invalid user data and user data on an image that does not run cloud-init fail at plan time — nothing is
+// Invalid user data and user data on an image that does not run cloud-init fail at plan time - nothing is
 // created.
 func TestServerUserDataValidation(t *testing.T) {
 	f := newFakeAPI(t)
@@ -236,7 +236,7 @@ func TestServerUserDataValidation(t *testing.T) {
 	}
 }
 
-// A replacement onto an image without cloud-init fails at plan time — before the current server is destroyed.
+// A replacement onto an image without cloud-init fails at plan time - before the current server is destroyed.
 func TestServerUserDataImageCheckedBeforeReplacement(t *testing.T) {
 	f := newFakeAPI(t)
 	resource.UnitTest(t, resource.TestCase{
@@ -279,7 +279,7 @@ func TestServerUserDataImageListUnavailable(t *testing.T) {
 	}
 }
 
-// A server created outside Terraform is imported with user_data in the configuration: adopted in place —
+// A server created outside Terraform is imported with user_data in the configuration: adopted in place -
 // it is not recreated (the API cannot report the user data it was created with).
 func TestServerUserDataImportAdoption(t *testing.T) {
 	f := newFakeAPI(t)
@@ -322,7 +322,7 @@ import {
 	}
 }
 
-// The warning for user_data added to an existing server — driven through the provider protocol, since the
+// The warning for user_data added to an existing server - driven through the provider protocol, since the
 // test framework does not expose warnings.
 func TestServerUserDataAddedToExistingServerWarns(t *testing.T) {
 	f := newFakeAPI(t)

@@ -3,12 +3,12 @@
 page_title: "tres_network_attachment Resource - terraform-provider-tres"
 subcategory: ""
 description: |-
-  Attaches a tres_server to a private network (tres_network): the server gets a network interface with a private IPv4 address in the network's range — picked automatically, or the one you set in ip. A new server is attached as soon as it has finished provisioning (apply waits for it). destroy detaches the server (the interface and its private address are removed). Every argument forces a new attachment: changing network_id, server_id or ip detaches and attaches again. A server can be attached to several networks — one tres_network_attachment per network.
+  Attaches a tres_server to a private network (tres_network): the server gets a network interface with a private IPv4 address in the network's range - picked automatically, or the one you set in ip. A new server is attached as soon as it has finished provisioning (apply waits for it). destroy detaches the server (the interface and its private address are removed). Every argument forces a new attachment: changing network_id, server_id or ip detaches and attaches again. A server can be attached to several networks - one tres_network_attachment per network.
 ---
 
 # tres_network_attachment (Resource)
 
-Attaches a `tres_server` to a private network (`tres_network`): the server gets a network interface with a private IPv4 address in the network's range — picked automatically, or the one you set in `ip`. A new server is attached as soon as it has finished provisioning (`apply` waits for it). `destroy` detaches the server (the interface and its private address are removed). Every argument forces a new attachment: changing `network_id`, `server_id` or `ip` detaches and attaches again. A server can be attached to several networks — one `tres_network_attachment` per network.
+Attaches a `tres_server` to a private network (`tres_network`): the server gets a network interface with a private IPv4 address in the network's range - picked automatically, or the one you set in `ip`. A new server is attached as soon as it has finished provisioning (`apply` waits for it). `destroy` detaches the server (the interface and its private address are removed). Every argument forces a new attachment: changing `network_id`, `server_id` or `ip` detaches and attaches again. A server can be attached to several networks - one `tres_network_attachment` per network.
 
 ## Example Usage
 

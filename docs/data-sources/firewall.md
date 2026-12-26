@@ -3,12 +3,12 @@
 page_title: "tres_firewall Data Source - terraform-provider-tres"
 subcategory: ""
 description: |-
-  Reads an existing firewall by its ID — use it to reference the firewall (e.g. in firewall_id of a server or load balancer), to see where it is applied, or to inspect one before an import. (Rules are managed on the tres_firewall resource.)
+  Reads an existing firewall by its ID - use it to reference the firewall (e.g. in firewall_id of a server or load balancer), to see where it is applied, or to inspect one before an import. (Rules are managed on the tres_firewall resource.)
 ---
 
 # tres_firewall (Data Source)
 
-Reads an existing **firewall** by its ID — use it to reference the firewall (e.g. in `firewall_id` of a server or load balancer), to see where it is applied, or to inspect one before an import. (Rules are managed on the `tres_firewall` resource.)
+Reads an existing **firewall** by its ID - use it to reference the firewall (e.g. in `firewall_id` of a server or load balancer), to see where it is applied, or to inspect one before an import. (Rules are managed on the `tres_firewall` resource.)
 
 ## Example Usage
 

@@ -3,12 +3,12 @@
 page_title: "tres_project Data Source - terraform-provider-tres"
 subcategory: ""
 description: |-
-  Looks up a project — by id, by the uuid shown in the panel URL, by name, or the account's default project (default = true). Use its id as project_id on servers, networks, volumes, databases, load balancers and Kubernetes clusters.
+  Looks up a project - by id, by the uuid shown in the panel URL, by name, or the account's default project (default = true). Use its id as project_id on servers, networks, volumes, databases, load balancers and Kubernetes clusters.
 ---
 
 # tres_project (Data Source)
 
-Looks up a **project** — by `id`, by the `uuid` shown in the panel URL, by `name`, or the account's default project (`default = true`). Use its `id` as `project_id` on servers, networks, volumes, databases, load balancers and Kubernetes clusters.
+Looks up a **project** - by `id`, by the `uuid` shown in the panel URL, by `name`, or the account's default project (`default = true`). Use its `id` as `project_id` on servers, networks, volumes, databases, load balancers and Kubernetes clusters.
 
 ## Example Usage
 
@@ -36,7 +36,7 @@ resource "tres_network" "web" {
 ### Optional
 
 - `default` (Boolean) Set to `true` to select the account's default project.
-- `id` (Number) Project ID (integer) — the value `project_id` arguments take.
+- `id` (Number) Project ID (integer) - the value `project_id` arguments take.
 - `name` (String) Project name (exact match; case-insensitive if there is no exact match). Must be unique on the account.
 - `uuid` (String) Project uuid (as shown in the panel URL).
 

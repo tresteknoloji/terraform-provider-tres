@@ -33,7 +33,7 @@ func (d *kubernetesDataSource) Metadata(_ context.Context, req datasource.Metada
 
 func (d *kubernetesDataSource) Schema(_ context.Context, _ datasource.SchemaRequest, resp *datasource.SchemaResponse) {
 	resp.Schema = schema.Schema{
-		MarkdownDescription: "Reads an existing **managed Kubernetes cluster** by its ID — use it to reference a cluster or inspect one before an import. (The kubeconfig is only returned by the `tres_kubernetes` resource.)",
+		MarkdownDescription: "Reads an existing **managed Kubernetes cluster** by its ID - use it to reference a cluster or inspect one before an import. (The kubeconfig is only returned by the `tres_kubernetes` resource.)",
 		Attributes: map[string]schema.Attribute{
 			"id":                  schema.StringAttribute{Required: true, MarkdownDescription: "Cluster ID (uuid)."},
 			"name":                schema.StringAttribute{Computed: true, MarkdownDescription: "Cluster name."},

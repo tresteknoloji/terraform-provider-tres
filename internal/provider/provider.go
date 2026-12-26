@@ -11,7 +11,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/types"
 )
 
-// tresProvider — Tres Cloud Terraform provider. Config: endpoint + token (ya da TRES_ENDPOINT/TRES_TOKEN).
+// tresProvider - Tres Cloud Terraform provider. Config: endpoint + token (ya da TRES_ENDPOINT/TRES_TOKEN).
 type tresProvider struct{ version string }
 
 type providerModel struct {

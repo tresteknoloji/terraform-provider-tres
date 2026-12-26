@@ -41,12 +41,12 @@ resource "tres_server" "web" {
 %s`, name, firewall, extra)
 }
 
-// putBody — the last PUT /servers/{id} (or /load-balancers/{id}) body.
+// putBody - the last PUT /servers/{id} (or /load-balancers/{id}) body.
 func putBody(f *fakeAPI, s *terraform.State, collection, address string) map[string]any {
 	return f.lastBody(http.MethodPut, "/"+collection+"/"+stateAttr(s, address, "id"))
 }
 
-// expectPut — the last PUT body is exactly want (a nil value: an explicit JSON null).
+// expectPut - the last PUT body is exactly want (a nil value: an explicit JSON null).
 func expectPut(f *fakeAPI, collection, address string, want map[string]any) resource.TestCheckFunc {
 	return func(s *terraform.State) error {
 		b := putBody(f, s, collection, address)
@@ -62,7 +62,7 @@ func expectPut(f *fakeAPI, collection, address string, want map[string]any) reso
 	}
 }
 
-// firewallIDKnown — the planned firewall_id is known (not "(known after apply)") and matches re.
+// firewallIDKnown - the planned firewall_id is known (not "(known after apply)") and matches re.
 func firewallIDKnown(address string, re string) plancheck.PlanCheck {
 	return plancheck.ExpectKnownValue(address, tfjsonpath.New("firewall_id"), knownvalue.StringRegexp(regexp.MustCompile(re)))
 }
@@ -152,7 +152,7 @@ data "tres_server" "web" {
 				),
 			},
 			{
-				// (a) Left out of the configuration: not managed — the firewall stays, no diff, no request.
+				// (a) Left out of the configuration: not managed - the firewall stays, no diff, no request.
 				PreConfig: countPuts,
 				Config:    serverFirewallConfig(f, "web-1", ``, ``),
 				ConfigPlanChecks: resource.ConfigPlanChecks{PreApply: []plancheck.PlanCheck{
@@ -170,7 +170,7 @@ data "tres_server" "web" {
 				),
 			},
 			{
-				// (a) Assigned in the panel, argument still left out: reported, no diff — Terraform does not
+				// (a) Assigned in the panel, argument still left out: reported, no diff - Terraform does not
 				// fight the panel.
 				PreConfig: func() {
 					countPuts()
@@ -392,7 +392,7 @@ func TestLoadBalancerFirewallAndRename(t *testing.T) {
 				),
 			},
 			{
-				// "" = none: the same as what is applied — no diff.
+				// "" = none: the same as what is applied - no diff.
 				Config: lbFirewallConfig(f, "web", `  firewall_id = ""`, ``),
 				ConfigPlanChecks: resource.ConfigPlanChecks{PreApply: []plancheck.PlanCheck{
 					plancheck.ExpectEmptyPlan(),
@@ -460,7 +460,7 @@ data "tres_firewall" "admin" {
 				),
 			},
 			{
-				// (b) "": removed with an explicit null — the listener ports are open to everyone again.
+				// (b) "": removed with an explicit null - the listener ports are open to everyone again.
 				Config: lbFirewallConfig(f, "web-renamed", `  firewall_id = ""`, ``),
 				ConfigPlanChecks: resource.ConfigPlanChecks{PreApply: []plancheck.PlanCheck{
 					plancheck.ExpectResourceAction(addr, plancheck.ResourceActionUpdate),

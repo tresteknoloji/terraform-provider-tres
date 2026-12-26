@@ -14,7 +14,7 @@ import (
 	"testing"
 )
 
-// fakeAPI — an in-memory stand-in for the Tres API (v1) used by the resource tests. It follows the API
+// fakeAPI - an in-memory stand-in for the Tres API (v1) used by the resource tests. It follows the API
 // contract the provider relies on: item / collection / error envelopes, the error codes
 // (409 listener_port_conflict / already_attached, 422 invalid_target / target_limit_reached /
 // disk_shrink / invalid_server_type / invalid_project / invalid_firewall / invalid_ip /
@@ -45,7 +45,7 @@ type fakeAPI struct {
 	netAtts   []*fakeNetAttachment
 }
 
-// fakeNetAttachment — a server attached to a private network.
+// fakeNetAttachment - a server attached to a private network.
 type fakeNetAttachment struct {
 	networkID, serverID, ip string
 }
@@ -62,7 +62,7 @@ type fakeFailure struct {
 type fakeServer struct {
 	api       serverAPI
 	suspended bool
-	managed   bool // a hidden VM of a managed service — never a valid load balancer target
+	managed   bool // a hidden VM of a managed service - never a valid load balancer target
 	pending   int  // GETs that still report "provisioning"
 }
 
@@ -99,7 +99,7 @@ func newFakeAPI(t *testing.T) *fakeAPI {
 			{ID: 12, Name: "TRS-2", VCPU: 2, RAMGb: 4, DiskGb: 80, MonthlyPrice: 3},
 			{ID: 13, Name: "TRS-3", VCPU: 4, RAMGb: 8, DiskGb: 160, MonthlyPrice: 6},
 		},
-		images: []map[string]any{ // GET /images — `value` is the slug a server is created with
+		images: []map[string]any{ // GET /images - `value` is the slug a server is created with
 			{"value": "ubuntu-24.04", "family": "Ubuntu", "version": "24.04", "name": "Ubuntu 24.04", "windows": false, "supports_user_data": true},
 			{"value": "debian-12", "family": "Debian", "version": "12", "name": "Debian 12", "windows": false, "supports_user_data": true},
 			{"value": "windows-2022", "family": "Windows", "version": "2022", "name": "Windows 2022", "windows": true, "supports_user_data": false},
@@ -122,7 +122,7 @@ func newFakeAPI(t *testing.T) *fakeAPI {
 
 func (f *fakeAPI) endpoint() string { return f.srv.URL + "/v1" }
 
-// providerConfig — the provider block pointing at this fake.
+// providerConfig - the provider block pointing at this fake.
 func (f *fakeAPI) providerConfig() string {
 	return fmt.Sprintf("provider \"tres\" {\n  endpoint = %q\n  token    = %q\n}\n", f.endpoint(), fakeToken)
 }
@@ -143,7 +143,7 @@ func (f *fakeAPI) throttle(method, path string, times int) {
 	f.failures[method+" "+path] = &fakeFailure{status: http.StatusTooManyRequests, code: "rate_limited", retryAfter: "0", times: times}
 }
 
-// count — how many requests matched "METHOD /path" (a path ending in "*" matches a prefix).
+// count - how many requests matched "METHOD /path" (a path ending in "*" matches a prefix).
 func (f *fakeAPI) count(method, path string) int {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -157,7 +157,7 @@ func (f *fakeAPI) count(method, path string) int {
 	return n
 }
 
-// lastBody — the JSON body of the last "METHOD /path" request.
+// lastBody - the JSON body of the last "METHOD /path" request.
 func (f *fakeAPI) lastBody(method, path string) map[string]any {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -187,7 +187,7 @@ func (f *fakeAPI) setSuspended(name string, v bool) {
 	s.suspended = v
 }
 
-// addServer — a server created outside Terraform.
+// addServer - a server created outside Terraform.
 func (f *fakeAPI) addServer(api serverAPI) string {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -199,7 +199,7 @@ func (f *fakeAPI) addServer(api serverAPI) string {
 func strPtr(s string) *string { return &s }
 func int64Ptr(v int64) *int64 { return &v }
 
-// addManagedServer — a hidden VM of a managed service (database, load balancer, cluster node).
+// addManagedServer - a hidden VM of a managed service (database, load balancer, cluster node).
 func (f *fakeAPI) addManagedServer() string {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -208,7 +208,7 @@ func (f *fakeAPI) addManagedServer() string {
 	return s.api.ID
 }
 
-// deleteNetworkOutside — the network disappears outside Terraform.
+// deleteNetworkOutside - the network disappears outside Terraform.
 func (f *fakeAPI) deleteNetworkOutside(name string) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -252,7 +252,7 @@ func (f *fakeAPI) resourceCounts() (servers, networks, volumes, lbs int) {
 	return servers, len(f.networks), len(f.volumes), len(f.lbs)
 }
 
-// attachmentsOf — the private networks a server is attached to (network id → ip).
+// attachmentsOf - the private networks a server is attached to (network id → ip).
 func (f *fakeAPI) attachmentsOf(serverID string) map[string]string {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -277,7 +277,7 @@ func (f *fakeAPI) networkByName(name string) networkAPI {
 	return networkAPI{}
 }
 
-// attachOutside — the server is attached to the network outside Terraform (e.g. in the panel).
+// attachOutside - the server is attached to the network outside Terraform (e.g. in the panel).
 func (f *fakeAPI) attachOutside(networkName, serverName, ip string) {
 	n, s := f.networkByName(networkName), f.serverByName(serverName)
 	f.mu.Lock()
@@ -291,7 +291,7 @@ func (f *fakeAPI) attachmentCount() int {
 	return len(f.netAtts)
 }
 
-// detachOutside — the server is detached from all networks outside Terraform.
+// detachOutside - the server is detached from all networks outside Terraform.
 func (f *fakeAPI) detachOutside(serverID string) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -308,7 +308,7 @@ func (f *fakeAPI) removeAttachments(match func(*fakeNetAttachment) bool) {
 	f.netAtts = kept
 }
 
-// serverFirewall — the firewall applied to a server ("" = none).
+// serverFirewall - the firewall applied to a server ("" = none).
 func (f *fakeAPI) serverFirewall(name string) string {
 	s := f.serverByName(name)
 	f.mu.Lock()
@@ -319,7 +319,7 @@ func (f *fakeAPI) serverFirewall(name string) string {
 	return *s.api.FirewallID
 }
 
-// setServerFirewallOutside — a firewall is applied to (or removed from) a server outside Terraform.
+// setServerFirewallOutside - a firewall is applied to (or removed from) a server outside Terraform.
 func (f *fakeAPI) setServerFirewallOutside(name, firewallID string) {
 	s := f.serverByName(name)
 	f.mu.Lock()
@@ -331,7 +331,7 @@ func (f *fakeAPI) setServerFirewallOutside(name, firewallID string) {
 	s.api.FirewallID = strPtr(firewallID)
 }
 
-// setLoadBalancerFirewallOutside — a firewall is applied to (or removed from) the load balancer outside
+// setLoadBalancerFirewallOutside - a firewall is applied to (or removed from) the load balancer outside
 // Terraform (e.g. in the panel).
 func (f *fakeAPI) setLoadBalancerFirewallOutside(firewallID string) {
 	f.mu.Lock()
@@ -344,7 +344,7 @@ func (f *fakeAPI) setLoadBalancerFirewallOutside(firewallID string) {
 	}
 }
 
-// setFirewallRulesOutside — the firewall's rules are replaced outside Terraform (kept sorted by priority,
+// setFirewallRulesOutside - the firewall's rules are replaced outside Terraform (kept sorted by priority,
 // like the API returns them).
 func (f *fakeAPI) setFirewallRulesOutside(name string, rules ...firewallRuleAPI) {
 	f.mu.Lock()
@@ -441,12 +441,12 @@ func (f *fakeAPI) writeErr(w http.ResponseWriter, status int, code, msg string) 
 	f.write(w, status, map[string]any{"error": map[string]any{"code": code, "message": msg}})
 }
 
-// writeErrDetails — an error with field details (422 validation_failed: field → messages).
+// writeErrDetails - an error with field details (422 validation_failed: field → messages).
 func (f *fakeAPI) writeErrDetails(w http.ResponseWriter, status int, code, msg string, details map[string]any) {
 	f.write(w, status, map[string]any{"error": map[string]any{"code": code, "message": msg, "details": details}})
 }
 
-// notFound — the API's 404 envelope (code only).
+// notFound - the API's 404 envelope (code only).
 func (f *fakeAPI) notFound(w http.ResponseWriter) {
 	f.write(w, http.StatusNotFound, map[string]any{"error": map[string]any{"code": "not_found"}})
 }
@@ -500,7 +500,7 @@ func (f *fakeAPI) project(ref string) (projectAPI, bool) {
 	return projectAPI{}, false
 }
 
-// projectFor — project_id of a create request: an integer id or a uuid; absent → the default project.
+// projectFor - project_id of a create request: an integer id or a uuid; absent → the default project.
 func (f *fakeAPI) projectFor(w http.ResponseWriter, body map[string]any) (*int64, bool) {
 	v, ok := body["project_id"]
 	if !ok || v == nil {
@@ -666,7 +666,7 @@ func (f *fakeAPI) createServer(w http.ResponseWriter, body map[string]any) {
 	f.write(w, http.StatusCreated, map[string]any{"servers": []serverAPI{f.serverView(s)}, "root_passwords": []string{"generated-root-password"}})
 }
 
-// firewallFor — firewall_id of a create request: absent / null → none; unknown → 422 invalid_firewall.
+// firewallFor - firewall_id of a create request: absent / null → none; unknown → 422 invalid_firewall.
 func (f *fakeAPI) firewallFor(w http.ResponseWriter, body map[string]any) (*string, bool) {
 	v, _ := body["firewall_id"].(string)
 	if v == "" {
@@ -680,7 +680,7 @@ func (f *fakeAPI) firewallFor(w http.ResponseWriter, body map[string]any) (*stri
 	return &id, true
 }
 
-// updateServer — PUT /servers/{id}: name and / or firewall_id; a field left out stays as it is.
+// updateServer - PUT /servers/{id}: name and / or firewall_id; a field left out stays as it is.
 func (f *fakeAPI) updateServer(w http.ResponseWriter, s *fakeServer, body map[string]any) {
 	_, setName := body["name"]
 	_, setFirewall := body["firewall_id"]
@@ -706,7 +706,7 @@ func (f *fakeAPI) updateServer(w http.ResponseWriter, s *fakeServer, body map[st
 	f.write(w, http.StatusOK, map[string]any{"server": f.serverView(s)})
 }
 
-// serverView — the server object as the API reports it, with the networks it is attached to.
+// serverView - the server object as the API reports it, with the networks it is attached to.
 func (f *fakeAPI) serverView(s *fakeServer) serverAPI {
 	v := s.api
 	v.Networks = []serverNetworkAPI{}
@@ -736,7 +736,7 @@ func (f *fakeAPI) resizeServer(w http.ResponseWriter, s *fakeServer, body map[st
 		f.write(w, http.StatusOK, map[string]any{"server": f.serverView(s)})
 		return
 	}
-	// Custom size — omitted fields keep their current value.
+	// Custom size - omitted fields keep their current value.
 	cpu, ram, disk := s.api.VCPU, int64(s.api.RAMGb), s.api.DiskGb
 	if v, ok := num(body, "cpu"); ok {
 		cpu = v
@@ -811,7 +811,7 @@ func (f *fakeAPI) handleNetworks(w http.ResponseWriter, r *http.Request, seg []s
 	}
 }
 
-// attachNetwork — POST /networks/{id}/actions/attach {server_id, ip?}.
+// attachNetwork - POST /networks/{id}/actions/attach {server_id, ip?}.
 func (f *fakeAPI) attachNetwork(w http.ResponseWriter, n *networkAPI, body map[string]any) {
 	s := f.servers[str(body, "server_id")]
 	if s == nil || s.managed {
@@ -860,7 +860,7 @@ func (f *fakeAPI) attachNetwork(w http.ResponseWriter, n *networkAPI, body map[s
 	f.write(w, http.StatusCreated, map[string]any{"attachment": networkAttachmentAPI{NetworkID: n.ID, ServerID: s.api.ID, IP: ip, Status: "attached"}})
 }
 
-// networkView — the network object as the API reports it, with its attached servers.
+// networkView - the network object as the API reports it, with its attached servers.
 func (f *fakeAPI) networkView(n *networkAPI) networkAPI {
 	v := *n
 	v.Servers = []networkServerAPI{}
@@ -1237,7 +1237,7 @@ func (f *fakeAPI) handleFirewalls(w http.ResponseWriter, r *http.Request, seg []
 	}
 }
 
-// writeFirewall — name, description and the rules as the API stores them: defaults filled in, tcp / udp
+// writeFirewall - name, description and the rules as the API stores them: defaults filled in, tcp / udp
 // rules without a port dropped, ordered by priority.
 func (f *fakeAPI) writeFirewall(fw *firewallAPI, body map[string]any) {
 	fw.Name, fw.Description = str(body, "name"), str(body, "description")
@@ -1269,7 +1269,7 @@ func (f *fakeAPI) writeFirewall(fw *firewallAPI, body map[string]any) {
 	sort.SliceStable(fw.RuleSet, func(i, j int) bool { return fw.RuleSet[i].Priority < fw.RuleSet[j].Priority })
 }
 
-// firewallView — the firewall detail: where it is applied (servers, load balancers) in creation order.
+// firewallView - the firewall detail: where it is applied (servers, load balancers) in creation order.
 func (f *fakeAPI) firewallView(fw *firewallAPI) firewallAPI {
 	v := *fw
 	v.ServerIDs, v.LoadBalancerIDs = []string{}, []string{}

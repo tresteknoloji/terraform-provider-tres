@@ -38,7 +38,7 @@ func (r *volumeAttachmentResource) Metadata(_ context.Context, req resource.Meta
 func (r *volumeAttachmentResource) Schema(_ context.Context, _ resource.SchemaRequest, resp *resource.SchemaResponse) {
 	repl := []planmodifier.String{stringplanmodifier.RequiresReplace()}
 	resp.Schema = schema.Schema{
-		MarkdownDescription: "Attaches a `tres_volume` to a `tres_server` (hot-plug — no reboot). The volume and the server must be in the same region; the server must be running. `apply` waits until the volume is attached; `destroy` detaches it (the data stays on the volume) and waits until it is free again. Changing `volume_id` or `server_id` moves the volume (detach + attach).",
+		MarkdownDescription: "Attaches a `tres_volume` to a `tres_server` (hot-plug - no reboot). The volume and the server must be in the same region; the server must be running. `apply` waits until the volume is attached; `destroy` detaches it (the data stays on the volume) and waits until it is free again. Changing `volume_id` or `server_id` moves the volume (detach + attach).",
 		Attributes: map[string]schema.Attribute{
 			"id": schema.StringAttribute{
 				Computed:            true,
@@ -94,7 +94,7 @@ func (r *volumeAttachmentResource) Create(ctx context.Context, req resource.Crea
 		case v.Status == "creating" || v.Status == "detaching":
 			return false, v.Status, nil
 		case v.AttachedTo != "":
-			return false, v.Status, fmt.Errorf("the volume is attached to another server (%s) — detach it there first", v.AttachedTo)
+			return false, v.Status, fmt.Errorf("the volume is attached to another server (%s) - detach it there first", v.AttachedTo)
 		default:
 			return false, v.Status, fmt.Errorf("the volume cannot be attached while it is %q", v.Status)
 		}
@@ -186,7 +186,7 @@ func (r *volumeAttachmentResource) Read(ctx context.Context, req resource.ReadRe
 	resp.Diagnostics.Append(resp.State.Set(ctx, state)...)
 }
 
-// Update — both arguments force a replacement; nothing is updated in place.
+// Update - both arguments force a replacement; nothing is updated in place.
 func (r *volumeAttachmentResource) Update(ctx context.Context, req resource.UpdateRequest, resp *resource.UpdateResponse) {
 	var plan volumeAttachmentModel
 	resp.Diagnostics.Append(req.Plan.Get(ctx, &plan)...)
@@ -237,7 +237,7 @@ func (r *volumeAttachmentResource) Delete(ctx context.Context, req resource.Dele
 		}
 	}
 
-	// Wait until the volume is free — the server (or the volume) can only be deleted after that.
+	// Wait until the volume is free - the server (or the volume) can only be deleted after that.
 	err = waitFor(ctx, time.Until(deadline), "the volume to be detached", func() (bool, string, error) {
 		v, err := r.getVolume(ctx, volID)
 		if IsNotFound(err) {
@@ -279,7 +279,7 @@ func (r *volumeAttachmentResource) ImportState(ctx context.Context, req resource
 			return
 		}
 		if v.AttachedTo == "" {
-			resp.Diagnostics.AddError("Volume is not attached", "Volume "+volID+" is not attached to a server — there is no attachment to import.")
+			resp.Diagnostics.AddError("Volume is not attached", "Volume "+volID+" is not attached to a server - there is no attachment to import.")
 			return
 		}
 		srvID = v.AttachedTo

@@ -3,12 +3,12 @@
 page_title: "tres_volume Resource - terraform-provider-tres"
 subcategory: ""
 description: |-
-  A block volume — an independent disk that lives on its own, separate from any server, and keeps its data. size_gb grows in place; every other argument forces a new volume. Attach it to a server with tres_volume_attachment — this resource manages the volume's lifecycle.
+  A block volume - an independent disk that lives on its own, separate from any server, and keeps its data. size_gb grows in place; every other argument forces a new volume. Attach it to a server with tres_volume_attachment - this resource manages the volume's lifecycle.
 ---
 
 # tres_volume (Resource)
 
-A **block volume** — an independent disk that lives on its own, separate from any server, and keeps its data. `size_gb` grows **in place**; every other argument forces a new volume. Attach it to a server with `tres_volume_attachment` — this resource manages the volume's lifecycle.
+A **block volume** - an independent disk that lives on its own, separate from any server, and keeps its data. `size_gb` grows **in place**; every other argument forces a new volume. Attach it to a server with `tres_volume_attachment` - this resource manages the volume's lifecycle.
 
 ## Example Usage
 
@@ -33,12 +33,12 @@ output "volume_status" {
 ### Required
 
 - `region` (String) Region name/slug (GET `/locations`). Changing it **forces a new volume**.
-- `size_gb` (Number) Size in GB (10–16384). **Mutable** — an increase grows the volume in place; it cannot be shrunk.
+- `size_gb` (Number) Size in GB (10-16384). **Mutable** - an increase grows the volume in place; it cannot be shrunk.
 
 ### Optional
 
-- `name` (String) Display name (generated if empty). There is no in-place rename — a change **forces a new volume**.
-- `project_id` (Number) Project ID (integer — see the `tres_project` data source to look one up by name or by the uuid shown in the panel). Defaults to the account's default project; the project actually used is always reported here. A resource cannot be moved between projects: changing a configured value forces a new resource.
+- `name` (String) Display name (generated if empty). There is no in-place rename - a change **forces a new volume**.
+- `project_id` (Number) Project ID (integer - see the `tres_project` data source to look one up by name or by the uuid shown in the panel). Defaults to the account's default project; the project actually used is always reported here. A resource cannot be moved between projects: changing a configured value forces a new resource.
 
 ### Read-Only
 

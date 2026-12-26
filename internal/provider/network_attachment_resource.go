@@ -16,7 +16,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/types"
 )
 
-// networkAttachTimeout — how long Create waits for a new server to finish provisioning before it attaches it.
+// networkAttachTimeout - how long Create waits for a new server to finish provisioning before it attaches it.
 var networkAttachTimeout = 15 * time.Minute
 
 type networkAttachmentResource struct{ client *Client }
@@ -49,7 +49,7 @@ func (r *networkAttachmentResource) Metadata(_ context.Context, req resource.Met
 func (r *networkAttachmentResource) Schema(_ context.Context, _ resource.SchemaRequest, resp *resource.SchemaResponse) {
 	repl := []planmodifier.String{stringplanmodifier.RequiresReplace()}
 	resp.Schema = schema.Schema{
-		MarkdownDescription: "Attaches a `tres_server` to a private network (`tres_network`): the server gets a network interface with a private IPv4 address in the network's range — picked automatically, or the one you set in `ip`. A new server is attached as soon as it has finished provisioning (`apply` waits for it). `destroy` detaches the server (the interface and its private address are removed). Every argument forces a new attachment: changing `network_id`, `server_id` or `ip` detaches and attaches again. A server can be attached to several networks — one `tres_network_attachment` per network.",
+		MarkdownDescription: "Attaches a `tres_server` to a private network (`tres_network`): the server gets a network interface with a private IPv4 address in the network's range - picked automatically, or the one you set in `ip`. A new server is attached as soon as it has finished provisioning (`apply` waits for it). `destroy` detaches the server (the interface and its private address are removed). Every argument forces a new attachment: changing `network_id`, `server_id` or `ip` detaches and attaches again. A server can be attached to several networks - one `tres_network_attachment` per network.",
 		Attributes: map[string]schema.Attribute{
 			"id": schema.StringAttribute{
 				Computed:            true,
@@ -76,7 +76,7 @@ func (r *networkAttachmentResource) Configure(_ context.Context, req resource.Co
 	r.client, _ = req.ProviderData.(*Client)
 }
 
-// attached — the server's entry in GET /networks/{id} (found=false when it is not attached).
+// attached - the server's entry in GET /networks/{id} (found=false when it is not attached).
 func (r *networkAttachmentResource) attached(ctx context.Context, netID, srvID string) (networkServerAPI, bool, error) {
 	var out networkEnvelope
 	if err := r.client.Get(ctx, "/networks/"+netID, &out); err != nil {
@@ -103,7 +103,7 @@ func (r *networkAttachmentResource) Create(ctx context.Context, req resource.Cre
 	}
 
 	// A new server is "provisioning" for a few minutes: attach once it has settled. The API also answers
-	// 409 server_not_ready until the server exists on the platform — keep waiting then, too.
+	// 409 server_not_ready until the server exists on the platform - keep waiting then, too.
 	var att networkAttachmentAPI
 	err := waitFor(ctx, networkAttachTimeout, "the server to be ready for the network", func() (bool, string, error) {
 		var s serverEnvelope
@@ -138,7 +138,7 @@ func (r *networkAttachmentResource) Create(ctx context.Context, req resource.Cre
 				return false, "", err
 			}
 			if known(plan.IP) && cur.IP != "" && cur.IP != plan.IP.ValueString() {
-				return false, "", fmt.Errorf("the server is already attached to this network with the private IP %s (requested %s) — detach it first, or set ip = %q", cur.IP, plan.IP.ValueString(), cur.IP)
+				return false, "", fmt.Errorf("the server is already attached to this network with the private IP %s (requested %s) - detach it first, or set ip = %q", cur.IP, plan.IP.ValueString(), cur.IP)
 			}
 			att = networkAttachmentAPI{NetworkID: netID, ServerID: srvID, IP: cur.IP, Status: cur.Status}
 			return true, cur.Status, nil
@@ -190,7 +190,7 @@ func (r *networkAttachmentResource) Read(ctx context.Context, req resource.ReadR
 	resp.Diagnostics.Append(resp.State.Set(ctx, state)...)
 }
 
-// Update — every argument forces a replacement; nothing is updated in place.
+// Update - every argument forces a replacement; nothing is updated in place.
 func (r *networkAttachmentResource) Update(ctx context.Context, req resource.UpdateRequest, resp *resource.UpdateResponse) {
 	var plan networkAttachmentModel
 	resp.Diagnostics.Append(req.Plan.Get(ctx, &plan)...)
@@ -204,7 +204,7 @@ func (r *networkAttachmentResource) Delete(ctx context.Context, req resource.Del
 		return
 	}
 	err := r.client.Post(ctx, "/networks/"+state.NetworkID.ValueString()+"/actions/detach", map[string]any{"server_id": state.ServerID.ValueString()}, nil)
-	// 404: the network is gone, or the server is not attached any more (not_attached) — nothing to detach.
+	// 404: the network is gone, or the server is not attached any more (not_attached) - nothing to detach.
 	if err != nil && !IsNotFound(err) {
 		resp.Diagnostics.AddError("Server could not be detached from the network", err.Error())
 	}
@@ -221,7 +221,7 @@ func (r *networkAttachmentResource) ImportState(ctx context.Context, req resourc
 	resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("server_id"), parts[1])...)
 }
 
-// ipv4AddressValidator — a single IPv4 address (private network addresses are IPv4).
+// ipv4AddressValidator - a single IPv4 address (private network addresses are IPv4).
 type ipv4AddressValidator struct{}
 
 func (ipv4AddressValidator) Description(context.Context) string {

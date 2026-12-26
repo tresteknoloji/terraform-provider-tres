@@ -24,7 +24,7 @@ resource "tres_firewall" "empty" {
 `, rules)
 }
 
-// apiRulePorts — the ports of the firewall's rules in the order the API returns them.
+// apiRulePorts - the ports of the firewall's rules in the order the API returns them.
 func apiRulePorts(f *fakeAPI, name string) []string {
 	var ports []string
 	for _, rl := range f.firewallByName(name).RuleSet {

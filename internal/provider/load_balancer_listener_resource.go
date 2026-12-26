@@ -44,7 +44,7 @@ func (r *lbListenerResource) Schema(_ context.Context, _ resource.SchemaRequest,
 	replInt := []planmodifier.Int64{int64planmodifier.RequiresReplace()}
 	replBool := []planmodifier.Bool{boolplanmodifier.RequiresReplace()}
 	resp.Schema = schema.Schema{
-		MarkdownDescription: "A **listener** on a `tres_load_balancer` — a public port and protocol that forwards to the load balancer's targets. A port can be used by one listener per load balancer. Listeners have no in-place updates: changing any argument replaces the listener (traffic on that port pauses briefly while it is recreated).",
+		MarkdownDescription: "A **listener** on a `tres_load_balancer` - a public port and protocol that forwards to the load balancer's targets. A port can be used by one listener per load balancer. Listeners have no in-place updates: changing any argument replaces the listener (traffic on that port pauses briefly while it is recreated).",
 		Attributes: map[string]schema.Attribute{
 			"id": schema.StringAttribute{
 				Computed:            true,
@@ -58,13 +58,13 @@ func (r *lbListenerResource) Schema(_ context.Context, _ resource.SchemaRequest,
 			},
 			"protocol": schema.StringAttribute{
 				Required:            true,
-				MarkdownDescription: "`tcp`, `http` or `https` (TLS is terminated on the load balancer — needs `certificate_id`).",
+				MarkdownDescription: "`tcp`, `http` or `https` (TLS is terminated on the load balancer - needs `certificate_id`).",
 				PlanModifiers:       replStr,
 				Validators:          []validator.String{stringvalidator.OneOf("tcp", "http", "https")},
 			},
 			"port": schema.Int64Attribute{
 				Required:            true,
-				MarkdownDescription: "Public port (1–65535), unique per load balancer.",
+				MarkdownDescription: "Public port (1-65535), unique per load balancer.",
 				PlanModifiers:       replInt,
 				Validators:          []validator.Int64{int64validator.Between(1, 65535)},
 			},
@@ -76,7 +76,7 @@ func (r *lbListenerResource) Schema(_ context.Context, _ resource.SchemaRequest,
 			},
 			"certificate_id": schema.StringAttribute{
 				Optional:            true,
-				MarkdownDescription: "TLS certificate of an `https` listener — `tres_load_balancer_certificate.<name>.certificate_id`. Required for `https`, not allowed otherwise.",
+				MarkdownDescription: "TLS certificate of an `https` listener - `tres_load_balancer_certificate.<name>.certificate_id`. Required for `https`, not allowed otherwise.",
 				PlanModifiers:       replStr,
 			},
 			"redirect_https": schema.BoolAttribute{
@@ -106,7 +106,7 @@ func (r *lbListenerResource) ValidateConfig(ctx context.Context, req resource.Va
 	proto := cfg.Protocol.ValueString()
 	if proto == "https" && cfg.CertificateID.IsNull() {
 		resp.Diagnostics.AddAttributeError(path.Root("certificate_id"), "Missing certificate",
-			"An https listener terminates TLS on the load balancer — set certificate_id (tres_load_balancer_certificate.<name>.certificate_id).")
+			"An https listener terminates TLS on the load balancer - set certificate_id (tres_load_balancer_certificate.<name>.certificate_id).")
 	}
 	if proto != "https" && known(cfg.CertificateID) {
 		resp.Diagnostics.AddAttributeError(path.Root("certificate_id"), "Certificate not used",
@@ -206,7 +206,7 @@ func (r *lbListenerResource) Read(ctx context.Context, req resource.ReadRequest,
 	resp.State.RemoveResource(ctx) // deleted outside Terraform
 }
 
-// Update — every argument forces a replacement; nothing is updated in place.
+// Update - every argument forces a replacement; nothing is updated in place.
 func (r *lbListenerResource) Update(ctx context.Context, req resource.UpdateRequest, resp *resource.UpdateResponse) {
 	var plan lbListenerModel
 	resp.Diagnostics.Append(req.Plan.Get(ctx, &plan)...)

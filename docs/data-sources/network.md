@@ -3,12 +3,12 @@
 page_title: "tres_network Data Source - terraform-provider-tres"
 subcategory: ""
 description: |-
-  Reads an existing private network (VPC) by its ID — use it to reference a network or inspect one before an import.
+  Reads an existing private network (VPC) by its ID - use it to reference a network or inspect one before an import.
 ---
 
 # tres_network (Data Source)
 
-Reads an existing **private network (VPC)** by its ID — use it to reference a network or inspect one before an import.
+Reads an existing **private network (VPC)** by its ID - use it to reference a network or inspect one before an import.
 
 ## Example Usage
 

@@ -53,7 +53,7 @@ func (r *objectStorageKeyResource) Schema(_ context.Context, _ resource.SchemaRe
 			"id":         schema.StringAttribute{Computed: true, PlanModifiers: usfStr},
 			"label":      schema.StringAttribute{Optional: true, MarkdownDescription: "Label identifying the key (set on creation)."},
 			"access_key": schema.StringAttribute{Computed: true, MarkdownDescription: "Access key (`AWS_ACCESS_KEY_ID`).", PlanModifiers: usfStr},
-			"secret_key": schema.StringAttribute{Computed: true, Sensitive: true, MarkdownDescription: "Secret key (`AWS_SECRET_ACCESS_KEY`) — only returned on creation.", PlanModifiers: usfStr},
+			"secret_key": schema.StringAttribute{Computed: true, Sensitive: true, MarkdownDescription: "Secret key (`AWS_SECRET_ACCESS_KEY`) - only returned on creation.", PlanModifiers: usfStr},
 			"endpoint":   schema.StringAttribute{Computed: true, MarkdownDescription: "S3 endpoint (for the `aws` provider).", PlanModifiers: usfStr},
 			"region":     schema.StringAttribute{Computed: true, MarkdownDescription: "S3 region (for the `aws` provider).", PlanModifiers: usfStr},
 		},
@@ -147,7 +147,7 @@ func (r *objectStorageKeyResource) ImportState(ctx context.Context, req resource
 	resource.ImportStatePassthroughID(ctx, path.Root("access_key"), req, resp)
 }
 
-// setEndpoint — bağlantı için S3 endpoint + bölgeyi doldurur (ölümcül değil; okunamazsa boş + uyarı,
+// setEndpoint - bağlantı için S3 endpoint + bölgeyi doldurur (ölümcül değil; okunamazsa boş + uyarı,
 // böylece oluşturulan anahtar state'ten düşüp orphan olmaz).
 func (r *objectStorageKeyResource) setEndpoint(ctx context.Context, m *osKeyModel, diags *diag.Diagnostics) {
 	out, err := osBuckets(ctx, r.client)

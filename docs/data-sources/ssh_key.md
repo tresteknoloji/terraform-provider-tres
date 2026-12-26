@@ -3,12 +3,12 @@
 page_title: "tres_ssh_key Data Source - terraform-provider-tres"
 subcategory: ""
 description: |-
-  Reads an existing SSH key by its ID — handy for attaching it to a server (ssh_keys = [data.tres_ssh_key.x.id]).
+  Reads an existing SSH key by its ID - handy for attaching it to a server (ssh_keys = [data.tres_ssh_key.x.id]).
 ---
 
 # tres_ssh_key (Data Source)
 
-Reads an existing **SSH key** by its ID — handy for attaching it to a server (`ssh_keys = [data.tres_ssh_key.x.id]`).
+Reads an existing **SSH key** by its ID - handy for attaching it to a server (`ssh_keys = [data.tres_ssh_key.x.id]`).
 
 ## Example Usage
 

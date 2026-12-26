@@ -74,7 +74,7 @@ func TestNetworkAttachment(t *testing.T) {
 				),
 			},
 			{
-				// After a refresh the network and the server report the attachment — without a diff.
+				// After a refresh the network and the server report the attachment - without a diff.
 				Config: netAttachConfig(f, netAttachment("")+`
 data "tres_network" "internal" {
   id         = tres_network.internal.id
@@ -251,7 +251,7 @@ func TestNetworkAttachmentDetachedOutsideAndNotReady(t *testing.T) {
 }
 
 // Attached outside Terraform (e.g. in the panel): the resource adopts it instead of failing with
-// already_attached — unless it is configured with another address.
+// already_attached - unless it is configured with another address.
 func TestNetworkAttachmentAdoptsExisting(t *testing.T) {
 	f := newFakeAPI(t)
 	const addr = "tres_network_attachment.app"

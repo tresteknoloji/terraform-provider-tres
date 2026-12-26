@@ -24,12 +24,12 @@ import (
 	"github.com/hashicorp/terraform-plugin-testing/terraform"
 )
 
-// ipSourceLine — `ip_source = "<v>"` inside the resource block of userDataServer.
+// ipSourceLine - `ip_source = "<v>"` inside the resource block of userDataServer.
 func ipSourceLine(v string) string {
 	return "  ip_source = " + strconv.Quote(v) + "\n"
 }
 
-// checkCreateIPSource — the last create request sent ip_source = want ("" = not sent at all).
+// checkCreateIPSource - the last create request sent ip_source = want ("" = not sent at all).
 func checkCreateIPSource(f *fakeAPI, want string) resource.TestCheckFunc {
 	return func(*terraform.State) error {
 		got, sent := f.lastBody(http.MethodPost, "/servers")["ip_source"]
@@ -79,7 +79,7 @@ func TestServerIPSource(t *testing.T) {
 				),
 			},
 			{
-				// Removed: the server keeps its addresses — in place.
+				// Removed: the server keeps its addresses - in place.
 				Config: userDataServer(f, "ubuntu-24.04", ""),
 				ConfigPlanChecks: resource.ConfigPlanChecks{PreApply: []plancheck.PlanCheck{
 					plancheck.ExpectResourceAction(addr, plancheck.ResourceActionUpdate),
@@ -87,7 +87,7 @@ func TestServerIPSource(t *testing.T) {
 				Check: resource.TestCheckNoResourceAttr(addr, "ip_source"),
 			},
 			{
-				// Added to the existing server: recorded only (a warning says so) — in place.
+				// Added to the existing server: recorded only (a warning says so) - in place.
 				Config: userDataServer(f, "ubuntu-24.04", ipSourceLine("shared")),
 				ConfigPlanChecks: resource.ConfigPlanChecks{PreApply: []plancheck.PlanCheck{
 					plancheck.ExpectResourceAction(addr, plancheck.ResourceActionUpdate),
@@ -183,7 +183,7 @@ import {
 	}
 }
 
-// The warning for ip_source added to an existing server — driven through the provider protocol, since the
+// The warning for ip_source added to an existing server - driven through the provider protocol, since the
 // test framework does not expose warnings.
 func TestServerIPSourceAddedToExistingServerWarns(t *testing.T) {
 	f := newFakeAPI(t)

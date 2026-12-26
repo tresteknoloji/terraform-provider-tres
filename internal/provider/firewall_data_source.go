@@ -27,7 +27,7 @@ func (d *firewallDataSource) Metadata(_ context.Context, req datasource.Metadata
 
 func (d *firewallDataSource) Schema(_ context.Context, _ datasource.SchemaRequest, resp *datasource.SchemaResponse) {
 	resp.Schema = schema.Schema{
-		MarkdownDescription: "Reads an existing **firewall** by its ID — use it to reference the firewall (e.g. in `firewall_id` of a server or load balancer), to see where it is applied, or to inspect one before an import. (Rules are managed on the `tres_firewall` resource.)",
+		MarkdownDescription: "Reads an existing **firewall** by its ID - use it to reference the firewall (e.g. in `firewall_id` of a server or load balancer), to see where it is applied, or to inspect one before an import. (Rules are managed on the `tres_firewall` resource.)",
 		Attributes: map[string]schema.Attribute{
 			"id":          schema.StringAttribute{Required: true, MarkdownDescription: "Firewall ID (uuid)."},
 			"name":        schema.StringAttribute{Computed: true, MarkdownDescription: "Name."},

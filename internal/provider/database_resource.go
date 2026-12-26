@@ -92,7 +92,7 @@ func (r *databaseResource) Schema(_ context.Context, _ resource.SchemaRequest, r
 	// UseStateForUnknown FIRST: an unconfigured computed value must not read as "changed" (→ replace) on an unrelated update.
 	repStr := []planmodifier.String{stringplanmodifier.UseStateForUnknown(), stringplanmodifier.RequiresReplace()}
 	resp.Schema = schema.Schema{
-		MarkdownDescription: "A managed database (DBaaS): MySQL, PostgreSQL, Valkey, or MongoDB. The engine and version are determined by `plan_id` (GET `/database-types`). Access is closed by default — use `allowed_ips` to connect.",
+		MarkdownDescription: "A managed database (DBaaS): MySQL, PostgreSQL, Valkey, or MongoDB. The engine and version are determined by `plan_id` (GET `/database-types`). Access is closed by default - use `allowed_ips` to connect.",
 		Attributes: map[string]schema.Attribute{
 			"id": schema.StringAttribute{Computed: true, PlanModifiers: []planmodifier.String{stringplanmodifier.UseStateForUnknown()}},
 			"plan_id": schema.Int64Attribute{
@@ -184,7 +184,7 @@ func (r *databaseResource) Create(ctx context.Context, req resource.CreateReques
 	}
 	r.apply(&plan, out.Database, out.Connection)
 
-	// Erişim varsayılan kapalı — istenen IP'leri ekle.
+	// Erişim varsayılan kapalı - istenen IP'leri ekle.
 	wantIPs := dbStringSet(ctx, plan.AllowedIPs)
 	for _, ip := range wantIPs {
 		if err := r.client.Post(ctx, "/databases/"+out.Database.ID+"/actions/allow-ip", map[string]any{"ip": ip}, nil); err != nil {
@@ -242,7 +242,7 @@ func (r *databaseResource) Update(ctx context.Context, req resource.UpdateReques
 	id := state.ID.ValueString()
 
 	// Boyut (plan ve/veya disk) değiştiyse yeniden boyutlandır. İçe aktarmadan sonra state'te plan_id yoksa
-	// (API bildirmiyorsa) yapılandırmadaki plan BENİMSENİR — yalnız disk farkı yeniden boyutlandırır.
+	// (API bildirmiyorsa) yapılandırmadaki plan BENİMSENİR - yalnız disk farkı yeniden boyutlandırır.
 	planChanged := !state.PlanID.IsNull() && plan.PlanID.ValueInt64() != state.PlanID.ValueInt64()
 	if planChanged || (known(plan.DiskGb) && plan.DiskGb.ValueInt64() != state.DiskGb.ValueInt64()) {
 		body := map[string]any{"plan_id": plan.PlanID.ValueInt64()}
@@ -279,7 +279,7 @@ func (r *databaseResource) Update(ctx context.Context, req resource.UpdateReques
 		}
 	}
 
-	// Güncel durumu API'den tazele (fiyat/disk/durum) — computed alanlar bilinir olmalı, aksi hâlde
+	// Güncel durumu API'den tazele (fiyat/disk/durum) - computed alanlar bilinir olmalı, aksi hâlde
 	// Terraform "inconsistent result" verir; bu yüzden okuma ZORUNLU.
 	var out databaseEnvelope
 	if err := r.client.Get(ctx, "/databases/"+id+"?password=true", &out); err != nil {
@@ -309,7 +309,7 @@ func (r *databaseResource) ImportState(ctx context.Context, req resource.ImportS
 	resource.ImportStatePassthroughID(ctx, path.Root("id"), req, resp)
 }
 
-// apply — API alanlarını modele işler. plan_id/label/project_id KULLANICI girdisidir (config-otoriter) → EZİLMEZ.
+// apply - API alanlarını modele işler. plan_id/label/project_id KULLANICI girdisidir (config-otoriter) → EZİLMEZ.
 func (r *databaseResource) apply(m *databaseModel, api databaseAPI, conn *dbConnAPI) {
 	m.ID = types.StringValue(api.ID)
 	m.Engine = types.StringValue(api.Engine)
@@ -337,7 +337,7 @@ func (r *databaseResource) apply(m *databaseModel, api databaseAPI, conn *dbConn
 	}
 }
 
-// dbStringSet — types.Set → []string (null/unknown → boş).
+// dbStringSet - types.Set → []string (null/unknown → boş).
 func dbStringSet(ctx context.Context, s types.Set) []string {
 	if s.IsNull() || s.IsUnknown() {
 		return nil
@@ -347,7 +347,7 @@ func dbStringSet(ctx context.Context, s types.Set) []string {
 	return out
 }
 
-// dbSetSub — a kümesinde olup b'de olmayanlar.
+// dbSetSub - a kümesinde olup b'de olmayanlar.
 func dbSetSub(a, b []string) []string {
 	in := make(map[string]bool, len(b))
 	for _, v := range b {

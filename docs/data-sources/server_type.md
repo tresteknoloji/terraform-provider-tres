@@ -3,12 +3,12 @@
 page_title: "tres_server_type Data Source - terraform-provider-tres"
 subcategory: ""
 description: |-
-  A server type (package) — looked up by name, returns the id and specs (for tres_server.server_type).
+  A server type (package) - looked up by name, returns the id and specs (for tres_server.server_type).
 ---
 
 # tres_server_type (Data Source)
 
-A server type (package) — looked up by name, returns the id and specs (for `tres_server.server_type`).
+A server type (package) - looked up by name, returns the id and specs (for `tres_server.server_type`).
 
 ## Example Usage
 

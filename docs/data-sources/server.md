@@ -3,12 +3,12 @@
 page_title: "tres_server Data Source - terraform-provider-tres"
 subcategory: ""
 description: |-
-  Reads an existing cloud server by its ID (uuid) — use it to reference servers created outside Terraform, or to inspect one before running terraform import.
+  Reads an existing cloud server by its ID (uuid) - use it to reference servers created outside Terraform, or to inspect one before running terraform import.
 ---
 
 # tres_server (Data Source)
 
-Reads an existing **cloud server** by its ID (uuid) — use it to reference servers created outside Terraform, or to inspect one before running `terraform import`.
+Reads an existing **cloud server** by its ID (uuid) - use it to reference servers created outside Terraform, or to inspect one before running `terraform import`.
 
 ## Example Usage
 

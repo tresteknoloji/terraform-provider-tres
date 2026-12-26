@@ -25,7 +25,7 @@ func (d *sshKeyDataSource) Metadata(_ context.Context, req datasource.MetadataRe
 
 func (d *sshKeyDataSource) Schema(_ context.Context, _ datasource.SchemaRequest, resp *datasource.SchemaResponse) {
 	resp.Schema = schema.Schema{
-		MarkdownDescription: "Reads an existing **SSH key** by its ID — handy for attaching it to a server (`ssh_keys = [data.tres_ssh_key.x.id]`).",
+		MarkdownDescription: "Reads an existing **SSH key** by its ID - handy for attaching it to a server (`ssh_keys = [data.tres_ssh_key.x.id]`).",
 		Attributes: map[string]schema.Attribute{
 			"id":          schema.StringAttribute{Required: true, MarkdownDescription: "SSH key ID."},
 			"name":        schema.StringAttribute{Computed: true, MarkdownDescription: "Key name."},

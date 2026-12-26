@@ -3,12 +3,12 @@
 page_title: "tres_load_balancer_listener Resource - terraform-provider-tres"
 subcategory: ""
 description: |-
-  A listener on a tres_load_balancer — a public port and protocol that forwards to the load balancer's targets. A port can be used by one listener per load balancer. Listeners have no in-place updates: changing any argument replaces the listener (traffic on that port pauses briefly while it is recreated).
+  A listener on a tres_load_balancer - a public port and protocol that forwards to the load balancer's targets. A port can be used by one listener per load balancer. Listeners have no in-place updates: changing any argument replaces the listener (traffic on that port pauses briefly while it is recreated).
 ---
 
 # tres_load_balancer_listener (Resource)
 
-A **listener** on a `tres_load_balancer` — a public port and protocol that forwards to the load balancer's targets. A port can be used by one listener per load balancer. Listeners have no in-place updates: changing any argument replaces the listener (traffic on that port pauses briefly while it is recreated).
+A **listener** on a `tres_load_balancer` - a public port and protocol that forwards to the load balancer's targets. A port can be used by one listener per load balancer. Listeners have no in-place updates: changing any argument replaces the listener (traffic on that port pauses briefly while it is recreated).
 
 ## Example Usage
 
@@ -45,12 +45,12 @@ resource "tres_load_balancer_listener" "postgres" {
 ### Required
 
 - `load_balancer_id` (String) ID of the `tres_load_balancer`.
-- `port` (Number) Public port (1–65535), unique per load balancer.
-- `protocol` (String) `tcp`, `http` or `https` (TLS is terminated on the load balancer — needs `certificate_id`).
+- `port` (Number) Public port (1-65535), unique per load balancer.
+- `protocol` (String) `tcp`, `http` or `https` (TLS is terminated on the load balancer - needs `certificate_id`).
 
 ### Optional
 
-- `certificate_id` (String) TLS certificate of an `https` listener — `tres_load_balancer_certificate.<name>.certificate_id`. Required for `https`, not allowed otherwise.
+- `certificate_id` (String) TLS certificate of an `https` listener - `tres_load_balancer_certificate.<name>.certificate_id`. Required for `https`, not allowed otherwise.
 - `redirect_https` (Boolean) For an `http` listener: redirect every request to HTTPS (default `false`).
 - `sticky` (Boolean) Cookie-based session stickiness for `http` / `https` listeners (default `false`).
 - `target_port` (Number) Port on the targets (defaults to `port`). A target's own `port` takes precedence.

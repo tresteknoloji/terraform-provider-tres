@@ -98,7 +98,7 @@ func getLoadBalancer(ctx context.Context, c *Client, id string) (loadBalancerAPI
 	return out.LoadBalancer, nil
 }
 
-// lookupLoadBalancerType — by name (case-insensitive) or numeric id.
+// lookupLoadBalancerType - by name (case-insensitive) or numeric id.
 func lookupLoadBalancerType(ctx context.Context, c *Client, name string) (lbTypeAPI, error) {
 	var out lbTypesResp
 	if err := c.Get(ctx, "/load-balancer-types", &out); err != nil {
@@ -115,7 +115,7 @@ func lookupLoadBalancerType(ctx context.Context, c *Client, name string) (lbType
 	return lbTypeAPI{}, fmt.Errorf("unknown load balancer type %q (available: %s)", name, strings.Join(names, ", "))
 }
 
-// lbCreateTimeout — how long Create waits for the load balancer to become active.
+// lbCreateTimeout - how long Create waits for the load balancer to become active.
 var lbCreateTimeout = 20 * time.Minute
 
 // ---------------------------------------------------------------------------------------------
@@ -151,13 +151,13 @@ func (r *loadBalancerResource) Metadata(_ context.Context, req resource.Metadata
 func (r *loadBalancerResource) Schema(_ context.Context, _ resource.SchemaRequest, resp *resource.SchemaResponse) {
 	keep := []planmodifier.String{stringplanmodifier.UseStateForUnknown()}
 	resp.Schema = schema.Schema{
-		MarkdownDescription: "A **load balancer** — a managed, dual-stack (IPv4 + IPv6) L4/L7 load balancer at a flat monthly price. Add listeners (`tres_load_balancer_listener`), backends (`tres_load_balancer_target`) and TLS certificates (`tres_load_balancer_certificate`) as separate resources. `name` and a configured `firewall_id` are updated **in place**; changing the type, the location (another region) or the algorithm forces a new load balancer (with a new IP address). `terraform apply` waits until it is `active`.\n\n" +
-			"**Firewall.** Only the listener ports of a load balancer are ever reachable — every other port is always closed. Without a firewall the listener ports are open to everyone. With a `tres_firewall`, its rules decide who may reach the listeners; they are applied to the listener ports only, in priority order: an `allow` rule for `tcp` opens the listener ports within its `port` (or range) to its `source`, an `allow` rule for `any` opens every listener port to its `source`, `allow` `icmp` permits ping, `udp` rules are ignored (load balancers listen on TCP) and `deny` rules apply as they are. Unlike on a server, traffic that matches no rule is **denied**.",
+		MarkdownDescription: "A **load balancer** - a managed, dual-stack (IPv4 + IPv6) L4/L7 load balancer at a flat monthly price. Add listeners (`tres_load_balancer_listener`), backends (`tres_load_balancer_target`) and TLS certificates (`tres_load_balancer_certificate`) as separate resources. `name` and a configured `firewall_id` are updated **in place**; changing the type, the location (another region) or the algorithm forces a new load balancer (with a new IP address). `terraform apply` waits until it is `active`.\n\n" +
+			"**Firewall.** Only the listener ports of a load balancer are ever reachable - every other port is always closed. Without a firewall the listener ports are open to everyone. With a `tres_firewall`, its rules decide who may reach the listeners; they are applied to the listener ports only, in priority order: an `allow` rule for `tcp` opens the listener ports within its `port` (or range) to its `source`, an `allow` rule for `any` opens every listener port to its `source`, `allow` `icmp` permits ping, `udp` rules are ignored (load balancers listen on TCP) and `deny` rules apply as they are. Unlike on a server, traffic that matches no rule is **denied**.",
 		Attributes: map[string]schema.Attribute{
 			"id": schema.StringAttribute{Computed: true, MarkdownDescription: "Load balancer ID (uuid).", PlanModifiers: keep},
 			"name": schema.StringAttribute{
 				Required:            true,
-				MarkdownDescription: "Display name. **Mutable** — renamed in place.",
+				MarkdownDescription: "Display name. **Mutable** - renamed in place.",
 				Validators:          []validator.String{stringvalidator.LengthBetween(1, 120)},
 			},
 			"load_balancer_type": schema.StringAttribute{
@@ -182,12 +182,12 @@ func (r *loadBalancerResource) Schema(_ context.Context, _ resource.SchemaReques
 			},
 			"firewall_id": schema.StringAttribute{
 				Optional: true, Computed: true,
-				MarkdownDescription: "The firewall that decides who may reach the listener ports — see **Firewall** above. Set it to a `tres_firewall` ID (`tres_firewall.<name>.id`) to apply that firewall — at creation, or **in place** later. Set it to `\"\"` to remove the firewall: the listener ports are open to everyone again (one assigned outside Terraform afterwards then shows up as a change). **Left out**, Terraform does not manage the firewall: whatever is applied — e.g. assigned in the panel — stays as it is and is only reported here (`\"\"` = none); a load balancer Terraform creates (or recreates) then starts without one.",
+				MarkdownDescription: "The firewall that decides who may reach the listener ports - see **Firewall** above. Set it to a `tres_firewall` ID (`tres_firewall.<name>.id`) to apply that firewall - at creation, or **in place** later. Set it to `\"\"` to remove the firewall: the listener ports are open to everyone again (one assigned outside Terraform afterwards then shows up as a change). **Left out**, Terraform does not manage the firewall: whatever is applied - e.g. assigned in the panel - stays as it is and is only reported here (`\"\"` = none); a load balancer Terraform creates (or recreates) then starts without one.",
 				PlanModifiers:       keep,
 			},
 			"status":        schema.StringAttribute{Computed: true, MarkdownDescription: "Status (`provisioning`, `active`, `migrating`, `error`, `suspended`)."},
 			"region":        schema.StringAttribute{Computed: true, MarkdownDescription: "Region the load balancer runs in (as reported by the API).", PlanModifiers: keep},
-			"ipv4_address":  schema.StringAttribute{Computed: true, MarkdownDescription: "Public IPv4 address — point your DNS here.", PlanModifiers: keep},
+			"ipv4_address":  schema.StringAttribute{Computed: true, MarkdownDescription: "Public IPv4 address - point your DNS here.", PlanModifiers: keep},
 			"ipv6_address":  schema.StringAttribute{Computed: true, MarkdownDescription: "Public IPv6 address.", PlanModifiers: keep},
 			"monthly_price": schema.Float64Attribute{Computed: true, MarkdownDescription: "Flat monthly price."},
 			"currency":      schema.StringAttribute{Computed: true, MarkdownDescription: "Currency."},
@@ -291,7 +291,7 @@ func (r *loadBalancerResource) Read(ctx context.Context, req resource.ReadReques
 	}
 	r.apply(&state, lb)
 	// location: only filled right after an import (from the reported region); otherwise it keeps the
-	// configured spelling — ModifyPlan compares it with the region.
+	// configured spelling - ModifyPlan compares it with the region.
 	if state.Location.IsNull() && lb.Region != "" {
 		state.Location = types.StringValue(lb.Region)
 	}
@@ -307,7 +307,7 @@ func (r *loadBalancerResource) Read(ctx context.Context, req resource.ReadReques
 	resp.Diagnostics.Append(resp.State.Set(ctx, state)...)
 }
 
-// ModifyPlan — moving to another region forces a new load balancer; another spelling of the same region
+// ModifyPlan - moving to another region forces a new load balancer; another spelling of the same region
 // (or adopting the configured spelling after an import) does not.
 func (r *loadBalancerResource) ModifyPlan(ctx context.Context, req resource.ModifyPlanRequest, resp *resource.ModifyPlanResponse) {
 	if req.Plan.Raw.IsNull() || req.State.Raw.IsNull() {
@@ -322,8 +322,8 @@ func (r *loadBalancerResource) ModifyPlan(ctx context.Context, req resource.Modi
 	planLocationReplace(ctx, r.client, "location", plan.Location, state.Location, state.Region, req.Private, resp)
 }
 
-// Update — name and a configured firewall_id change in place (PUT /load-balancers/{id}, only the changed
-// fields; an explicit null firewall_id — configured as "" — removes the firewall; left out of the
+// Update - name and a configured firewall_id change in place (PUT /load-balancers/{id}, only the changed
+// fields; an explicit null firewall_id - configured as "" - removes the firewall; left out of the
 // configuration it plans the prior value and is not sent). Also in place: another spelling of the same
 // type or region, and a project_id adopted into a state that had none (older provider versions). Every
 // other argument forces a new load balancer.
@@ -387,7 +387,7 @@ func (r *loadBalancerResource) ImportState(ctx context.Context, req resource.Imp
 	importStateWithAdoption(ctx, req, resp, path.Root("id"))
 }
 
-// apply — computed fields (and firewall_id, "" = none) from the API; name / type / location / algorithm
+// apply - computed fields (and firewall_id, "" = none) from the API; name / type / location / algorithm
 // stay as configured (Read follows real changes of name, type and algorithm).
 func (r *loadBalancerResource) apply(m *loadBalancerModel, lb loadBalancerAPI) {
 	m.ID = types.StringValue(lb.ID)
@@ -410,7 +410,7 @@ func float64PtrValue(v *float64) types.Float64 {
 	return types.Float64Value(*v)
 }
 
-// replaceUnlessCaseChange — RequiresReplace, except for a change of letter case only (`lb-1` → `LB-1`
+// replaceUnlessCaseChange - RequiresReplace, except for a change of letter case only (`lb-1` → `LB-1`
 // names the same plan; recorded in place).
 type replaceUnlessCaseChange struct{}
 
@@ -421,7 +421,7 @@ func (m replaceUnlessCaseChange) MarkdownDescription(ctx context.Context) string
 	return m.Description(ctx)
 }
 func (replaceUnlessCaseChange) PlanModifyString(_ context.Context, req planmodifier.StringRequest, resp *planmodifier.StringResponse) {
-	// A null prior value: the API did not report the type (nothing to compare with) — adopt it.
+	// A null prior value: the API did not report the type (nothing to compare with) - adopt it.
 	if req.State.Raw.IsNull() || req.Plan.Raw.IsNull() || req.StateValue.IsNull() || req.PlanValue.Equal(req.StateValue) {
 		return
 	}

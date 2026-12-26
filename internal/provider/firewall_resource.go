@@ -66,14 +66,14 @@ func (r *firewallResource) Metadata(_ context.Context, req resource.MetadataRequ
 
 func (r *firewallResource) Schema(_ context.Context, _ resource.SchemaRequest, resp *resource.SchemaResponse) {
 	resp.Schema = schema.Schema{
-		MarkdownDescription: "Firewall group — an inbound rule set. Apply it with `firewall_id` on a `tres_server` or a `tres_load_balancer` (or in the panel); one firewall can serve many servers and load balancers, and a rule change applies to all of them. Rules are evaluated by `priority`, lowest first. On a server, **traffic that matches no rule is allowed**: to let through only what the rules allow, end the list with a `deny` rule for protocol `any` from `0.0.0.0/0` at priority `9999` (see the example). On a load balancer the rules only decide who may reach its listener ports, and unmatched traffic is denied — see `tres_load_balancer`.",
+		MarkdownDescription: "Firewall group - an inbound rule set. Apply it with `firewall_id` on a `tres_server` or a `tres_load_balancer` (or in the panel); one firewall can serve many servers and load balancers, and a rule change applies to all of them. Rules are evaluated by `priority`, lowest first. On a server, **traffic that matches no rule is allowed**: to let through only what the rules allow, end the list with a `deny` rule for protocol `any` from `0.0.0.0/0` at priority `9999` (see the example). On a load balancer the rules only decide who may reach its listener ports, and unmatched traffic is denied - see `tres_load_balancer`.",
 		Attributes: map[string]schema.Attribute{
 			"id":          schema.StringAttribute{Computed: true, PlanModifiers: []planmodifier.String{stringplanmodifier.UseStateForUnknown()}},
 			"name":        schema.StringAttribute{Required: true},
 			"description": schema.StringAttribute{Optional: true},
 			"server_ids": schema.ListAttribute{
 				Computed: true, ElementType: types.StringType,
-				MarkdownDescription: "IDs of the servers the firewall is applied to (however it was applied — `tres_server.firewall_id`, the panel or the API). Refreshed on every read.",
+				MarkdownDescription: "IDs of the servers the firewall is applied to (however it was applied - `tres_server.firewall_id`, the panel or the API). Refreshed on every read.",
 			},
 			"load_balancer_ids": schema.ListAttribute{
 				Computed: true, ElementType: types.StringType,
@@ -81,7 +81,7 @@ func (r *firewallResource) Schema(_ context.Context, _ resource.SchemaRequest, r
 			},
 			"rule": schema.ListNestedAttribute{
 				Optional:            true,
-				MarkdownDescription: "Inbound traffic rules — a list of objects (`rule = [{ ... }, { ... }]`).",
+				MarkdownDescription: "Inbound traffic rules - a list of objects (`rule = [{ ... }, { ... }]`).",
 				NestedObject: schema.NestedAttributeObject{
 					Attributes: map[string]schema.Attribute{
 						"action": schema.StringAttribute{
@@ -101,7 +101,7 @@ func (r *firewallResource) Schema(_ context.Context, _ resource.SchemaRequest, r
 						},
 						"priority": schema.Int64Attribute{
 							Optional: true, Computed: true,
-							MarkdownDescription: "Evaluation order, 1–9999 — lowest first (default: 10, 20, 30, … by position).",
+							MarkdownDescription: "Evaluation order, 1-9999 - lowest first (default: 10, 20, 30, … by position).",
 							Validators:          []validator.Int64{int64validator.Between(1, 9999)},
 						},
 					},
@@ -111,7 +111,7 @@ func (r *firewallResource) Schema(_ context.Context, _ resource.SchemaRequest, r
 	}
 }
 
-// ValidateConfig — a tcp / udp rule without a port would be dropped by the API (and the applied rule list
+// ValidateConfig - a tcp / udp rule without a port would be dropped by the API (and the applied rule list
 // would no longer match the configuration).
 func (r *firewallResource) ValidateConfig(ctx context.Context, req resource.ValidateConfigRequest, resp *resource.ValidateConfigResponse) {
 	var rules types.List
@@ -252,11 +252,11 @@ func (r *firewallResource) apply(m *firewallModel, api firewallAPI) diag.Diagnos
 	return diags
 }
 
-// keepRuleOrder — the API returns the rules sorted by priority, which need not be the order in which the
-// configuration lists them. When the API's rules are the same rules as the planned (or prior) ones — the
-// same multiset, in any order — the planned order is kept (with the API's values, e.g. the priorities it
-// assigned); this also keeps "no rule argument" (null) apart from an empty list. Otherwise — other rules,
-// e.g. after a change outside Terraform — the API's list is used as it is, and the difference is drift.
+// keepRuleOrder - the API returns the rules sorted by priority, which need not be the order in which the
+// configuration lists them. When the API's rules are the same rules as the planned (or prior) ones - the
+// same multiset, in any order - the planned order is kept (with the API's values, e.g. the priorities it
+// assigned); this also keeps "no rule argument" (null) apart from an empty list. Otherwise - other rules,
+// e.g. after a change outside Terraform - the API's list is used as it is, and the difference is drift.
 func keepRuleOrder(want, got []firewallRuleModel) []firewallRuleModel {
 	if len(want) != len(got) {
 		return got
@@ -288,7 +288,7 @@ func keepRuleOrder(want, got []firewallRuleModel) []firewallRuleModel {
 	return out
 }
 
-// sameRule — w (planned / prior) and g (from the API) are the same rule; an unknown planned priority
+// sameRule - w (planned / prior) and g (from the API) are the same rule; an unknown planned priority
 // (assigned by the API) matches any priority.
 func sameRule(w, g firewallRuleModel) bool {
 	return w.Action.Equal(g.Action) && w.Protocol.Equal(g.Protocol) && w.Port.Equal(g.Port) && w.Source.Equal(g.Source) &&

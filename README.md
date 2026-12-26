@@ -1,4 +1,4 @@
-# Terraform Provider — Tres Cloud
+# Terraform Provider - Tres Cloud
 
 Manage [Tres Cloud](https://tresteknoloji.com) infrastructure with Terraform. Wraps the Tres REST
 API (`/api/v1`, Bearer token).
@@ -10,20 +10,20 @@ API (`/api/v1`, Bearer token).
 ## Resources & data sources
 | Type | Name | Description |
 |---|---|---|
-| resource | `tres_server` | Cloud server — a plan (`server_type`) or a custom size (`vcpu` + `ram_gb` + `disk_gb`). Name, size and `firewall_id` update **in place**; other fields replace |
-| resource | `tres_volume` | Block volume — independent disk (`size_gb` grows in place) |
+| resource | `tres_server` | Cloud server - a plan (`server_type`) or a custom size (`vcpu` + `ram_gb` + `disk_gb`). Name, size and `firewall_id` update **in place**; other fields replace |
+| resource | `tres_volume` | Block volume - independent disk (`size_gb` grows in place) |
 | resource | `tres_volume_attachment` | Attaches a volume to a server (hot-plug; detach on destroy) |
 | resource | `tres_load_balancer` | Managed load balancer (IPv4 + IPv6, flat monthly price; `firewall_id` for the listener ports) |
-| resource | `tres_load_balancer_listener` | Listener — `tcp` / `http` / `https` port of a load balancer |
-| resource | `tres_load_balancer_target` | Target — one of your servers or an IP address |
+| resource | `tres_load_balancer_listener` | Listener - `tcp` / `http` / `https` port of a load balancer |
+| resource | `tres_load_balancer_target` | Target - one of your servers or an IP address |
 | resource | `tres_load_balancer_certificate` | TLS certificate for `https` listeners |
 | resource | `tres_ssh_key` | SSH key |
 | resource | `tres_floating_ip` | Portable IP (attach with `server`, reverse DNS via `rdns`) |
 | resource | `tres_firewall` | Firewall group (`rule` list; applied with `firewall_id` on servers and load balancers) |
 | resource | `tres_snapshot` | Server snapshot |
 | resource | `tres_network` | Private network (VPC / VXLAN) |
-| resource | `tres_network_attachment` | Attaches a server to a private network (private IP — automatic or fixed) |
-| resource | `tres_database` | Managed database — MySQL / PostgreSQL / Valkey / MongoDB (create/resize/backup/firewall/delete) |
+| resource | `tres_network_attachment` | Attaches a server to a private network (private IP - automatic or fixed) |
+| resource | `tres_database` | Managed database - MySQL / PostgreSQL / Valkey / MongoDB (create/resize/backup/firewall/delete) |
 | resource | `tres_kubernetes` | Managed Kubernetes cluster (scale / autoscale in place, kubeconfig output) |
 | resource | `tres_bucket` | S3-compatible object-storage bucket (name/public/quota; returns `endpoint`+`region`) |
 | resource | `tres_object_storage_key` | S3 access key (`access_key`+`secret_key`+`endpoint`+`region`) |
@@ -54,28 +54,28 @@ resource "tres_ssh_key" "default" {
 
 resource "tres_server" "web" {
   name        = "web-01"
-  location    = "tr-ist-1"      # region name/slug — not an id
+  location    = "tr-ist-1"      # region name/slug - not an id
   image       = "ubuntu-24.04"  # OS slug
-  server_type = "TRS-1"         # plan name — not an id
+  server_type = "TRS-1"         # plan name - not an id
   ssh_keys    = [tres_ssh_key.default.id]
 }
 ```
 
-> **By name, not id.** `location`, `image`, and `server_type` always take a human-readable value —
+> **By name, not id.** `location`, `image`, and `server_type` always take a human-readable value -
 > the API resolves it. Valid values: `GET /api/v1/locations · /images ·
-> /server-types`. The `tres_server_type` data source exists only to read a plan's specs/price — you
+> /server-types`. The `tres_server_type` data source exists only to read a plan's specs/price - you
 > do not need it to create a server.
 
 ## In-place updates vs. replacement
 | Argument | Change behavior |
 |---|---|
-| `tres_server.name` | In place — renames the server |
-| `tres_server.firewall_id` | In place — a firewall ID applies it, `""` removes it; left out, the firewall is not managed (one assigned in the panel stays) |
-| `tres_server.server_type` or `vcpu` / `ram_gb` / `disk_gb` | In place — resizes (the disk only grows; a smaller disk fails at plan time) |
-| `tres_server.user_data` | Forces replacement — cloud-init runs only at creation; removing it, or adding it to an existing or imported server, is only recorded |
-| `tres_server.ip_source` | Forces replacement — the IP source applies only at creation; removing it, or adding it to an existing or imported server, is only recorded |
+| `tres_server.name` | In place - renames the server |
+| `tres_server.firewall_id` | In place - a firewall ID applies it, `""` removes it; left out, the firewall is not managed (one assigned in the panel stays) |
+| `tres_server.server_type` or `vcpu` / `ram_gb` / `disk_gb` | In place - resizes (the disk only grows; a smaller disk fails at plan time) |
+| `tres_server.user_data` | Forces replacement - cloud-init runs only at creation; removing it, or adding it to an existing or imported server, is only recorded |
+| `tres_server.ip_source` | Forces replacement - the IP source applies only at creation; removing it, or adding it to an existing or imported server, is only recorded |
 | every other `tres_server` argument | Forces replacement |
-| `tres_volume.size_gb` | In place — grows only |
+| `tres_volume.size_gb` | In place - grows only |
 | `tres_load_balancer.name` / `firewall_id` | In place (`firewall_id` as on a server) |
 | other `tres_load_balancer` arguments, its listeners / targets / certificates | A change replaces the object |
 | `tres_network_attachment` (any argument) | Detach + attach again |
@@ -87,7 +87,7 @@ resource "tres_server" "web" {
 Every resource supports `terraform import` (or an `import` block); most have a matching data source so
 you can read an object's attributes first. Arguments the API does not return (image slug, password,
 SSH keys, cloud-init `user_data`, the IP source `ip_source`, certificate PEMs) are adopted from the
-configuration on the next apply — no replacement:
+configuration on the next apply - no replacement:
 ```bash
 terraform import tres_server.web <server-uuid>
 terraform import tres_load_balancer_listener.https <load-balancer-uuid>/<listener-id>
@@ -99,7 +99,7 @@ terraform import tres_network_attachment.web <network-uuid>/<server-uuid>
 ```bash
 go test ./...        # unit tests + resource tests against an in-memory fake of the API
 ```
-The resource tests (terraform-plugin-testing) need only a `terraform` binary on `PATH` — no account,
+The resource tests (terraform-plugin-testing) need only a `terraform` binary on `PATH` - no account,
 token or network access.
 
 ## Local build & try-out
@@ -130,7 +130,7 @@ Then `terraform plan` / `terraform apply` inside `examples/`.
 ## Object Storage (S3-compatible)
 The **control plane** (bucket + access key) lives in this provider: `tres_bucket` and
 `tres_object_storage_key`. The key resource returns `access_key` + `secret_key` + `endpoint` +
-`region` — feed those to the standard **`aws` provider** for the **data plane** (objects, policies,
+`region` - feed those to the standard **`aws` provider** for the **data plane** (objects, policies,
 lifecycle); the S3 ecosystem is mature, so we don't reimplement it:
 ```hcl
 resource "tres_object_storage_key" "app" {}
@@ -149,21 +149,21 @@ provider "aws" {
 
 ## Notes
 - IDs are `uuid` (brand-safe; the internal id never leaks).
-- `tres_server.root_password` is only returned on creation — an SSH key is recommended.
-- `tres_server.user_data`: cloud-init run once at the first boot — a `#cloud-config` document or a
+- `tres_server.root_password` is only returned on creation - an SSH key is recommended.
+- `tres_server.user_data`: cloud-init run once at the first boot - a `#cloud-config` document or a
   `#!` script, up to 256 KB, Linux images only (`supports_user_data` in `GET /api/v1/images`). It is
   **sensitive** and never returned by the API (kept in the state only). Changing it recreates the
   server; `lifecycle { ignore_changes = [user_data] }` keeps the server instead.
-- `tres_server.ip_source`: where a new server's IP addresses come from — `byoip` (the default: your
+- `tres_server.ip_source`: where a new server's IP addresses come from - `byoip` (the default: your
   own IP block (BYOIP, requested in the panel) first, not billed; the Tres pool, billed, when you have
   no block or it is full) or `shared` (always the Tres pool, billed). It applies at creation only and
   is never returned by the API (kept in the state only); the addresses the server got are in
   `ipv4_address` / `ipv6_address`. Changing it recreates the server.
 - `tres_firewall`: apply it with `firewall_id` on `tres_server` / `tres_load_balancer` (`""` removes
-  the firewall; left out, Terraform does not manage it and a firewall assigned in the panel stays —
+  the firewall; left out, Terraform does not manage it and a firewall assigned in the panel stays -
   `firewall_id` then only reports it, `""` = none); `server_ids` and `load_balancer_ids` show where it
   is applied. On a server, traffic that matches no rule is
-  **allowed** — end the `rule` list with
+  **allowed** - end the `rule` list with
   `{ action = "deny", protocol = "any", source = "0.0.0.0/0", priority = 9999 }` to let through only
   what you allow. On a load balancer only the listener ports are ever open: without a firewall they
   are open to everyone; with one, its rules apply to the listener ports only and unmatched traffic is
@@ -172,17 +172,17 @@ provider "aws" {
   address otherwise). `tres_server.networks` and `tres_network.servers` list the attachments.
 - `tres_load_balancer`: listeners, targets and certificates are separate resources; the load balancer
   is created without the default listener. A certificate in use by an `https` listener cannot be
-  deleted — Terraform removes the listener first.
+  deleted - Terraform removes the listener first.
 - Rate limits: HTTP 429 is retried after `Retry-After`. A server suspended by Tres is readable, but
   changes are refused with `server_suspended` (contact support).
 - Busy resources: HTTP 409 `volume_busy` / `network_busy` (a volume or a private network attachment
   is in the middle of another operation; the request was not applied) is retried after
   `Retry-After`, for up to 10 minutes per request.
-- `tres_database`: `plan_id` sets engine + version + compute — resolve it with
+- `tres_database`: `plan_id` sets engine + version + compute - resolve it with
   `data.tres_database_plan` (engine+version+ram_gb) or look it up via `GET /api/v1/database-types`.
-  Changing it **resizes** (the engine **and version** must stay the same; data is preserved — a
+  Changing it **resizes** (the engine **and version** must stay the same; data is preserved - a
   version change is rejected by the API). `disk_gb` grows only. `password`/`uri` are **sensitive**
-  (keep state encrypted). Access is **closed by default** — add IP/CIDR to `allowed_ips` to connect.
+  (keep state encrypted). Access is **closed by default** - add IP/CIDR to `allowed_ips` to connect.
   Changing `db_name`/`db_user` forces replacement.
 - `tres_object_storage_key.secret_key` is only returned **on creation** (sensitive; not recoverable
   on import). `tres_bucket` settings (`name`/`public`/`quota_gb`) are fixed at creation (no API

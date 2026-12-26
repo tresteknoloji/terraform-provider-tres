@@ -3,17 +3,17 @@
 page_title: "tres_load_balancer_target Resource - terraform-provider-tres"
 subcategory: ""
 description: |-
-  A target (backend) of a tres_load_balancer — one of your servers (server_id) or an IP address (ip). Traffic of every listener is spread over the targets. Targets have no in-place updates: changing any argument replaces the target.
+  A target (backend) of a tres_load_balancer - one of your servers (server_id) or an IP address (ip). Traffic of every listener is spread over the targets. Targets have no in-place updates: changing any argument replaces the target.
 ---
 
 # tres_load_balancer_target (Resource)
 
-A **target** (backend) of a `tres_load_balancer` — one of your servers (`server_id`) or an IP address (`ip`). Traffic of every listener is spread over the targets. Targets have no in-place updates: changing any argument replaces the target.
+A **target** (backend) of a `tres_load_balancer` - one of your servers (`server_id`) or an IP address (`ip`). Traffic of every listener is spread over the targets. Targets have no in-place updates: changing any argument replaces the target.
 
 ## Example Usage
 
 ```terraform
-# Your servers as backends — traffic goes to each server's primary IP.
+# Your servers as backends - traffic goes to each server's primary IP.
 resource "tres_load_balancer_target" "web" {
   count            = length(tres_server.web)
   load_balancer_id = tres_load_balancer.web.id
@@ -41,7 +41,7 @@ resource "tres_load_balancer_target" "standby" {
 - `ip` (String) A single IPv4 or IPv6 address (no port, CIDR or hostname). Exactly one of `server_id` and `ip`.
 - `port` (Number) Port on the target. Defaults to the listener's `target_port` (or its `port`).
 - `server_id` (String) One of your servers (`tres_server.<name>.id`); traffic goes to its primary IP. Exactly one of `server_id` and `ip`.
-- `weight` (Number) Relative weight, 1–256 (default `1`).
+- `weight` (Number) Relative weight, 1-256 (default `1`).
 
 ### Read-Only
 

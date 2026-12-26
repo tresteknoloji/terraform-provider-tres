@@ -1,7 +1,7 @@
 # Resolve engine + version + size to a plan_id (instead of a magic number).
 data "tres_database_plan" "mysql" {
   engine  = "mysql"
-  version = "8.4" # optional — omit to select the newest version
+  version = "8.4" # optional - omit to select the newest version
   ram_gb  = 4     # size: 1, 4, 8
 }
 
@@ -12,7 +12,7 @@ resource "tres_database" "app" {
   db_name     = "appdb"
   auto_backup = true # daily backup (billed per GB-month)
 
-  # Access is closed by default — list the sources allowed to connect.
+  # Access is closed by default - list the sources allowed to connect.
   allowed_ips = [
     "203.0.113.0/24",
   ]

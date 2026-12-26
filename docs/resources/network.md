@@ -3,12 +3,12 @@
 page_title: "tres_network Resource - terraform-provider-tres"
 subcategory: ""
 description: |-
-  Private network (VPC / VXLAN) — an isolated RFC1918 range. Every argument forces a new network. Attach servers to it with tres_network_attachment.
+  Private network (VPC / VXLAN) - an isolated RFC1918 range. Every argument forces a new network. Attach servers to it with tres_network_attachment.
 ---
 
 # tres_network (Resource)
 
-Private network (VPC / VXLAN) — an isolated RFC1918 range. Every argument forces a new network. Attach servers to it with `tres_network_attachment`.
+Private network (VPC / VXLAN) - an isolated RFC1918 range. Every argument forces a new network. Attach servers to it with `tres_network_attachment`.
 
 ## Example Usage
 
@@ -17,7 +17,7 @@ resource "tres_network" "internal" {
   name = "internal"
   cidr = "10.20.0.0/16"
 
-  # project_id = data.tres_project.web.id   # optional — defaults to the account's default project
+  # project_id = data.tres_project.web.id   # optional - defaults to the account's default project
 }
 ```
 
@@ -31,12 +31,12 @@ resource "tres_network" "internal" {
 
 ### Optional
 
-- `project_id` (Number) Project ID (integer — see the `tres_project` data source to look one up by name or by the uuid shown in the panel). Defaults to the account's default project; the project actually used is always reported here. A resource cannot be moved between projects: changing a configured value forces a new resource.
+- `project_id` (Number) Project ID (integer - see the `tres_project` data source to look one up by name or by the uuid shown in the panel). Defaults to the account's default project; the project actually used is always reported here. A resource cannot be moved between projects: changing a configured value forces a new resource.
 
 ### Read-Only
 
 - `id` (String) Network ID (uuid).
-- `servers` (Attributes List) Servers attached to the network — however they were attached (`tres_network_attachment`, the panel or the API). Refreshed on every read. (see [below for nested schema](#nestedatt--servers))
+- `servers` (Attributes List) Servers attached to the network - however they were attached (`tres_network_attachment`, the panel or the API). Refreshed on every read. (see [below for nested schema](#nestedatt--servers))
 - `status` (String) Network status.
 
 <a id="nestedatt--servers"></a>

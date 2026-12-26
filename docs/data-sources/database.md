@@ -3,12 +3,12 @@
 page_title: "tres_database Data Source - terraform-provider-tres"
 subcategory: ""
 description: |-
-  Reads an existing managed database by its ID — use it to reference the database or inspect one before an import. (Connection secrets are only returned by the tres_database resource.)
+  Reads an existing managed database by its ID - use it to reference the database or inspect one before an import. (Connection secrets are only returned by the tres_database resource.)
 ---
 
 # tres_database (Data Source)
 
-Reads an existing **managed database** by its ID — use it to reference the database or inspect one before an import. (Connection secrets are only returned by the `tres_database` resource.)
+Reads an existing **managed database** by its ID - use it to reference the database or inspect one before an import. (Connection secrets are only returned by the `tres_database` resource.)
 
 ## Example Usage
 

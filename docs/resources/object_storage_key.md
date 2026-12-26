@@ -52,7 +52,7 @@ output "s3_secret_key" {
 - `endpoint` (String) S3 endpoint (for the `aws` provider).
 - `id` (String) The ID of this resource.
 - `region` (String) S3 region (for the `aws` provider).
-- `secret_key` (String, Sensitive) Secret key (`AWS_SECRET_ACCESS_KEY`) — only returned on creation.
+- `secret_key` (String, Sensitive) Secret key (`AWS_SECRET_ACCESS_KEY`) - only returned on creation.
 
 ## Import
 
@@ -61,6 +61,6 @@ Import is supported using the following syntax:
 The [`terraform import` command](https://developer.hashicorp.com/terraform/cli/commands/import) can be used, for example:
 
 ```shell
-# Access keys cannot be imported — the secret is only returned once at creation.
+# Access keys cannot be imported - the secret is only returned once at creation.
 # Create a new key with `terraform apply` instead.
 ```

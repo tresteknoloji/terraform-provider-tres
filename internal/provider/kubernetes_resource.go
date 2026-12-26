@@ -89,7 +89,7 @@ func (r *kubernetesResource) Schema(_ context.Context, _ resource.SchemaRequest,
 	replBool := []planmodifier.Bool{boolplanmodifier.UseStateForUnknown(), boolplanmodifier.RequiresReplace()}
 
 	resp.Schema = schema.Schema{
-		MarkdownDescription: "A managed Kubernetes cluster (RKE2, eBPF networking + Gateway API). The control plane is operated for you — a single control node is free; `ha = true` runs 3 control nodes (2 billed). Worker pools are custom-sized and billed pay-as-you-go. `worker_count` can be changed in place (scale); enable `autoscale_enabled` to let the pool scale automatically between `min_nodes` and `max_nodes` (then manage `worker_count` with `lifecycle { ignore_changes = [worker_count] }`).",
+		MarkdownDescription: "A managed Kubernetes cluster (RKE2, eBPF networking + Gateway API). The control plane is operated for you - a single control node is free; `ha = true` runs 3 control nodes (2 billed). Worker pools are custom-sized and billed pay-as-you-go. `worker_count` can be changed in place (scale); enable `autoscale_enabled` to let the pool scale automatically between `min_nodes` and `max_nodes` (then manage `worker_count` with `lifecycle { ignore_changes = [worker_count] }`).",
 		Attributes: map[string]schema.Attribute{
 			"id": schema.StringAttribute{Computed: true, PlanModifiers: []planmodifier.String{stringplanmodifier.UseStateForUnknown()}},
 			"name": schema.StringAttribute{
@@ -293,7 +293,7 @@ func (r *kubernetesResource) ImportState(ctx context.Context, req resource.Impor
 	importStateWithAdoption(ctx, req, resp, path.Root("id"))
 }
 
-// apply — API alanlarını modele işler. plan_id/location/worker_vcpu/worker_ram_mb/worker_disk_gb/project_id
+// apply - API alanlarını modele işler. plan_id/location/worker_vcpu/worker_ram_mb/worker_disk_gb/project_id
 // KULLANICI girdisidir (config-otoriter, create-only) → EZİLMEZ. Değişebilen havuz alanları (node_count,
 // autoscale) API'den senkronlanır.
 func (r *kubernetesResource) apply(m *kubernetesModel, api k8sClusterAPI) {
@@ -317,7 +317,7 @@ func (r *kubernetesResource) apply(m *kubernetesModel, api k8sClusterAPI) {
 	}
 }
 
-// i64 — int64 → string (rota parçası).
+// i64 - int64 → string (rota parçası).
 func i64(v int64) string {
 	return strconv.FormatInt(v, 10)
 }

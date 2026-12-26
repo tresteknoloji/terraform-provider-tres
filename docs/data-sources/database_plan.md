@@ -3,12 +3,12 @@
 page_title: "tres_database_plan Data Source - terraform-provider-tres"
 subcategory: ""
 description: |-
-  A managed database plan — looked up by engine + version + size (ram_gb), returns plan_id and specs (for tres_database.plan_id). If no version is given, the newest is selected.
+  A managed database plan - looked up by engine + version + size (ram_gb), returns plan_id and specs (for tres_database.plan_id). If no version is given, the newest is selected.
 ---
 
 # tres_database_plan (Data Source)
 
-A managed database plan — looked up by engine + version + size (`ram_gb`), returns `plan_id` and specs (for `tres_database.plan_id`). If no version is given, the newest is selected.
+A managed database plan - looked up by engine + version + size (`ram_gb`), returns `plan_id` and specs (for `tres_database.plan_id`). If no version is given, the newest is selected.
 
 ## Example Usage
 
@@ -16,7 +16,7 @@ A managed database plan — looked up by engine + version + size (`ram_gb`), ret
 # Resolve engine + version + size to a plan_id for tres_database.
 data "tres_database_plan" "mysql" {
   engine  = "mysql"
-  version = "8.4" # optional — omit for the newest version
+  version = "8.4" # optional - omit for the newest version
   ram_gb  = 4     # size: 1, 4, 8
 }
 
@@ -31,7 +31,7 @@ output "mysql_plan_id" {
 ### Required
 
 - `engine` (String) `mysql` | `postgres` | `valkey` | `mongodb`
-- `ram_gb` (Number) Memory (GB) — selects the size (e.g. `1`, `4`, `8`).
+- `ram_gb` (Number) Memory (GB) - selects the size (e.g. `1`, `4`, `8`).
 
 ### Optional
 
@@ -41,7 +41,7 @@ output "mysql_plan_id" {
 
 - `base_monthly_price` (Number) Monthly compute price (excluding disk).
 - `currency` (String) Currency (e.g. `TRY`, `USD`).
-- `id` (Number) `plan_id` — assign to `tres_database.plan_id`.
+- `id` (Number) `plan_id` - assign to `tres_database.plan_id`.
 - `min_disk_gb` (Number) Minimum disk (GB).
-- `name` (String) Plan name (e.g. `MySQL 8.4 — Standard`).
+- `name` (String) Plan name (e.g. `MySQL 8.4 - Standard`).
 - `vcpu` (Number) Number of vCPU cores.

@@ -3,12 +3,12 @@
 page_title: "tres_kubernetes Resource - terraform-provider-tres"
 subcategory: ""
 description: |-
-  A managed Kubernetes cluster (RKE2, eBPF networking + Gateway API). The control plane is operated for you — a single control node is free; ha = true runs 3 control nodes (2 billed). Worker pools are custom-sized and billed pay-as-you-go. worker_count can be changed in place (scale); enable autoscale_enabled to let the pool scale automatically between min_nodes and max_nodes (then manage worker_count with lifecycle { ignore_changes = [worker_count] }).
+  A managed Kubernetes cluster (RKE2, eBPF networking + Gateway API). The control plane is operated for you - a single control node is free; ha = true runs 3 control nodes (2 billed). Worker pools are custom-sized and billed pay-as-you-go. worker_count can be changed in place (scale); enable autoscale_enabled to let the pool scale automatically between min_nodes and max_nodes (then manage worker_count with lifecycle { ignore_changes = [worker_count] }).
 ---
 
 # tres_kubernetes (Resource)
 
-A managed Kubernetes cluster (RKE2, eBPF networking + Gateway API). The control plane is operated for you — a single control node is free; `ha = true` runs 3 control nodes (2 billed). Worker pools are custom-sized and billed pay-as-you-go. `worker_count` can be changed in place (scale); enable `autoscale_enabled` to let the pool scale automatically between `min_nodes` and `max_nodes` (then manage `worker_count` with `lifecycle { ignore_changes = [worker_count] }`).
+A managed Kubernetes cluster (RKE2, eBPF networking + Gateway API). The control plane is operated for you - a single control node is free; `ha = true` runs 3 control nodes (2 billed). Worker pools are custom-sized and billed pay-as-you-go. `worker_count` can be changed in place (scale); enable `autoscale_enabled` to let the pool scale automatically between `min_nodes` and `max_nodes` (then manage `worker_count` with `lifecycle { ignore_changes = [worker_count] }`).
 
 ## Example Usage
 
@@ -17,9 +17,9 @@ A managed Kubernetes cluster (RKE2, eBPF networking + Gateway API). The control 
 # a single control node is free; ha = true runs 3 control nodes (2 billed).
 resource "tres_kubernetes" "app" {
   name     = "app-cluster"
-  plan_id  = 1          # control-plane tier — GET /kubernetes-types
-  location = "tr-ist-1" # region — GET /locations
-  version  = "1.35"     # optional — omit for the latest supported
+  plan_id  = 1          # control-plane tier - GET /kubernetes-types
+  location = "tr-ist-1" # region - GET /locations
+  version  = "1.35"     # optional - omit for the latest supported
   ha       = true       # 3 control nodes (HA); false = single free control node
 
   # Worker pool (custom-sized, pay-as-you-go)
@@ -68,7 +68,7 @@ output "kubeconfig" {
 - `max_nodes` (Number) Autoscale maximum worker nodes.
 - `min_nodes` (Number) Autoscale minimum worker nodes.
 - `name` (String) Cluster name. Changing it recreates the cluster.
-- `project_id` (Number) Project ID (integer — see the `tres_project` data source to look one up by name or by the uuid shown in the panel). Defaults to the account's default project; the project actually used is always reported here. A resource cannot be moved between projects: changing a configured value forces a new resource.
+- `project_id` (Number) Project ID (integer - see the `tres_project` data source to look one up by name or by the uuid shown in the panel). Defaults to the account's default project; the project actually used is always reported here. A resource cannot be moved between projects: changing a configured value forces a new resource.
 - `version` (String) Kubernetes version (GET `/kubernetes-types` → versions), e.g. `1.35`. Defaults to the latest supported. Changing it recreates the cluster.
 - `worker_count` (Number) Number of worker nodes. Changed in place (scale up/down). If `autoscale_enabled`, add `lifecycle { ignore_changes = [worker_count] }` so the autoscaler can manage it.
 

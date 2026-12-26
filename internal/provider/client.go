@@ -13,12 +13,12 @@ import (
 	"time"
 )
 
-// Client — Tres Cloud REST API (Bearer token). Success responses use a resource-named envelope
+// Client - Tres Cloud REST API (Bearer token). Success responses use a resource-named envelope
 // (`{"server": {...}}`), errors use `{"error": {"code", "message", "details"}}`.
 //
 // Rate limiting: a 429 is retried after the server's `Retry-After` (bounded); for idempotent methods
 // (GET/PUT/DELETE) 502/503/504 and network errors are retried with exponential backoff as well. A POST
-// is only retried on 429 — the API rejects a throttled request before it is processed, so a retry
+// is only retried on 429 - the API rejects a throttled request before it is processed, so a retry
 // cannot create a duplicate.
 //
 // Busy resources: a 409 whose error code ends in `_busy` (`volume_busy`, `network_busy`) means the
@@ -31,9 +31,9 @@ type Client struct {
 	UserAgent string
 	HTTP      *http.Client
 
-	// MaxRetries — retries after the first attempt (0 disables retrying).
+	// MaxRetries - retries after the first attempt (0 disables retrying).
 	MaxRetries int
-	// MaxRetryWait — upper bound for a single wait (Retry-After or backoff).
+	// MaxRetryWait - upper bound for a single wait (Retry-After or backoff).
 	MaxRetryWait time.Duration
 	// MaxBusyWait: total time spent waiting on `*_busy` answers before giving up (0 disables it).
 	MaxBusyWait time.Duration
@@ -54,7 +54,7 @@ func NewClient(endpoint, token string) *Client {
 	}
 }
 
-// APIError — a non-2xx API response. Use IsNotFound / IsConflict / ErrorCode instead of matching strings.
+// APIError - a non-2xx API response. Use IsNotFound / IsConflict / ErrorCode instead of matching strings.
 type APIError struct {
 	StatusCode int
 	Code       string
@@ -73,14 +73,14 @@ func (e *APIError) Error() string {
 	return fmt.Sprintf("%s (http %d)", msg, e.StatusCode)
 }
 
-// IsNotFound — true only when the API answered 404 (the object really is gone). Network errors,
+// IsNotFound - true only when the API answered 404 (the object really is gone). Network errors,
 // 5xx, 401/403 and so on are NOT "not found": a Read must surface them instead of dropping state.
 func IsNotFound(err error) bool { return statusOf(err) == http.StatusNotFound }
 
-// IsConflict — true when the API answered 409.
+// IsConflict - true when the API answered 409.
 func IsConflict(err error) bool { return statusOf(err) == http.StatusConflict }
 
-// ErrorCode — the machine-readable `error.code` of an API error ("" for other errors).
+// ErrorCode - the machine-readable `error.code` of an API error ("" for other errors).
 func ErrorCode(err error) string {
 	var ae *APIError
 	if errors.As(err, &ae) {
@@ -113,7 +113,7 @@ func (c *Client) Delete(ctx context.Context, path string) error {
 	return c.do(ctx, http.MethodDelete, path, nil, nil)
 }
 
-// GetRaw — returns the body as text (non-JSON endpoints, e.g. a kubeconfig served as application/yaml).
+// GetRaw - returns the body as text (non-JSON endpoints, e.g. a kubeconfig served as application/yaml).
 func (c *Client) GetRaw(ctx context.Context, path string) (string, error) {
 	data, err := c.request(ctx, http.MethodGet, path, nil, "*/*")
 	if err != nil {
@@ -122,7 +122,7 @@ func (c *Client) GetRaw(ctx context.Context, path string) (string, error) {
 	return string(data), nil
 }
 
-// do — sends a JSON request; out (if non-nil) receives the decoded success body.
+// do - sends a JSON request; out (if non-nil) receives the decoded success body.
 func (c *Client) do(ctx context.Context, method, path string, body any, out any) error {
 	var payload []byte
 	if body != nil {
@@ -145,7 +145,7 @@ func (c *Client) do(ctx context.Context, method, path string, body any, out any)
 	return nil
 }
 
-// request — one logical request with the retry policy described on Client.
+// request - one logical request with the retry policy described on Client.
 func (c *Client) request(ctx context.Context, method, path string, payload []byte, accept string) ([]byte, error) {
 	idempotent := method == http.MethodGet || method == http.MethodPut || method == http.MethodDelete || method == http.MethodHead
 
@@ -264,7 +264,7 @@ func (c *Client) busyDelay(header http.Header) time.Duration {
 	return delay
 }
 
-// backoff — 1s, 2s, 4s, … capped by MaxRetryWait.
+// backoff - 1s, 2s, 4s, … capped by MaxRetryWait.
 func (c *Client) backoff(attempt int) time.Duration {
 	d := time.Second << uint(attempt)
 	if d <= 0 || d > c.MaxRetryWait {
@@ -294,7 +294,7 @@ func sleepCtx(ctx context.Context, d time.Duration) error {
 	}
 }
 
-// parseRetryAfter — `Retry-After` as delta-seconds or an HTTP date.
+// parseRetryAfter - `Retry-After` as delta-seconds or an HTTP date.
 func parseRetryAfter(v string, now time.Time) (time.Duration, bool) {
 	v = strings.TrimSpace(v)
 	if v == "" {
@@ -316,7 +316,7 @@ func parseRetryAfter(v string, now time.Time) (time.Duration, bool) {
 	return 0, false
 }
 
-// parseAPIError — decodes the error envelope; falls back to a plain `{"message": ...}` body
+// parseAPIError - decodes the error envelope; falls back to a plain `{"message": ...}` body
 // and finally to a short excerpt of a non-JSON body (proxy error pages are not dumped).
 func parseAPIError(status int, data []byte) *APIError {
 	ae := &APIError{StatusCode: status}

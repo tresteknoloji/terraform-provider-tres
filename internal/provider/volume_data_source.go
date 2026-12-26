@@ -30,7 +30,7 @@ func (d *volumeDataSource) Metadata(_ context.Context, req datasource.MetadataRe
 
 func (d *volumeDataSource) Schema(_ context.Context, _ datasource.SchemaRequest, resp *datasource.SchemaResponse) {
 	resp.Schema = schema.Schema{
-		MarkdownDescription: "Reads an existing **block volume** by its ID — use it to reference the volume or inspect one before an import.",
+		MarkdownDescription: "Reads an existing **block volume** by its ID - use it to reference the volume or inspect one before an import.",
 		Attributes: map[string]schema.Attribute{
 			"id":            schema.StringAttribute{Required: true, MarkdownDescription: "Volume ID (uuid)."},
 			"name":          schema.StringAttribute{Computed: true, MarkdownDescription: "Display name."},

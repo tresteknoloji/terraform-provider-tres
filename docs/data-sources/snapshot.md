@@ -3,12 +3,12 @@
 page_title: "tres_snapshot Data Source - terraform-provider-tres"
 subcategory: ""
 description: |-
-  Reads an existing snapshot by its ID — use it to reference the snapshot or inspect one before an import.
+  Reads an existing snapshot by its ID - use it to reference the snapshot or inspect one before an import.
 ---
 
 # tres_snapshot (Data Source)
 
-Reads an existing **snapshot** by its ID — use it to reference the snapshot or inspect one before an import.
+Reads an existing **snapshot** by its ID - use it to reference the snapshot or inspect one before an import.
 
 ## Example Usage
 

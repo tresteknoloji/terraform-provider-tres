@@ -2,9 +2,9 @@
 # a single control node is free; ha = true runs 3 control nodes (2 billed).
 resource "tres_kubernetes" "app" {
   name     = "app-cluster"
-  plan_id  = 1          # control-plane tier — GET /kubernetes-types
-  location = "tr-ist-1" # region — GET /locations
-  version  = "1.35"     # optional — omit for the latest supported
+  plan_id  = 1          # control-plane tier - GET /kubernetes-types
+  location = "tr-ist-1" # region - GET /locations
+  version  = "1.35"     # optional - omit for the latest supported
   ha       = true       # 3 control nodes (HA); false = single free control node
 
   # Worker pool (custom-sized, pay-as-you-go)

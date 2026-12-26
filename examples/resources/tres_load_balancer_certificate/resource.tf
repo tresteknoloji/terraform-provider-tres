@@ -5,7 +5,7 @@ resource "tres_load_balancer_certificate" "site" {
   private_key_pem  = file("${path.module}/certs/example.com.key")           # unencrypted PEM key
 }
 
-# Renewing: point the files at the new certificate — Terraform uploads it as a new certificate and
+# Renewing: point the files at the new certificate - Terraform uploads it as a new certificate and
 # recreates the https listeners that use it.
 
 output "certificate_domains" {

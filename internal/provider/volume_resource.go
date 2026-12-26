@@ -54,11 +54,11 @@ func (r *volumeResource) Schema(_ context.Context, _ resource.SchemaRequest, res
 	// UseStateForUnknown FIRST: an unconfigured (generated) name must not force a new volume on a resize.
 	repStr := []planmodifier.String{stringplanmodifier.UseStateForUnknown(), stringplanmodifier.RequiresReplace()}
 	resp.Schema = schema.Schema{
-		MarkdownDescription: "A **block volume** — an independent disk that lives on its own, separate from any server, and keeps its data. `size_gb` grows **in place**; every other argument forces a new volume. Attach it to a server with `tres_volume_attachment` — this resource manages the volume's lifecycle.",
+		MarkdownDescription: "A **block volume** - an independent disk that lives on its own, separate from any server, and keeps its data. `size_gb` grows **in place**; every other argument forces a new volume. Attach it to a server with `tres_volume_attachment` - this resource manages the volume's lifecycle.",
 		Attributes: map[string]schema.Attribute{
 			"id":            schema.StringAttribute{Computed: true, MarkdownDescription: "Volume ID (uuid).", PlanModifiers: []planmodifier.String{stringplanmodifier.UseStateForUnknown()}},
-			"name":          schema.StringAttribute{Optional: true, Computed: true, MarkdownDescription: "Display name (generated if empty). There is no in-place rename — a change **forces a new volume**.", PlanModifiers: repStr},
-			"size_gb":       schema.Int64Attribute{Required: true, MarkdownDescription: "Size in GB (10–16384). **Mutable** — an increase grows the volume in place; it cannot be shrunk."},
+			"name":          schema.StringAttribute{Optional: true, Computed: true, MarkdownDescription: "Display name (generated if empty). There is no in-place rename - a change **forces a new volume**.", PlanModifiers: repStr},
+			"size_gb":       schema.Int64Attribute{Required: true, MarkdownDescription: "Size in GB (10-16384). **Mutable** - an increase grows the volume in place; it cannot be shrunk."},
 			"region":        schema.StringAttribute{Required: true, MarkdownDescription: "Region name/slug (GET `/locations`). Changing it **forces a new volume**.", PlanModifiers: []planmodifier.String{replaceUnlessImportedString{}}},
 			"project_id":    schema.Int64Attribute{Optional: true, Computed: true, MarkdownDescription: projectIDDescription, PlanModifiers: projectIDModifiers()},
 			"status":        schema.StringAttribute{Computed: true, MarkdownDescription: "Current status (`creating`, `available`, `attached`, …)."},
@@ -77,7 +77,7 @@ func (r *volumeResource) Configure(_ context.Context, req resource.ConfigureRequ
 	r.client, _ = req.ProviderData.(*Client)
 }
 
-// ModifyPlan — a volume only grows: reject a smaller size_gb at plan time.
+// ModifyPlan - a volume only grows: reject a smaller size_gb at plan time.
 func (r *volumeResource) ModifyPlan(ctx context.Context, req resource.ModifyPlanRequest, resp *resource.ModifyPlanResponse) {
 	if req.Plan.Raw.IsNull() || req.State.Raw.IsNull() {
 		return

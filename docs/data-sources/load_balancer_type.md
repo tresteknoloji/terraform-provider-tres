@@ -3,12 +3,12 @@
 page_title: "tres_load_balancer_type Data Source - terraform-provider-tres"
 subcategory: ""
 description: |-
-  A load balancer plan — looked up by name, returns its limits and flat monthly price (for tres_load_balancer.load_balancer_type).
+  A load balancer plan - looked up by name, returns its limits and flat monthly price (for tres_load_balancer.load_balancer_type).
 ---
 
 # tres_load_balancer_type (Data Source)
 
-A load balancer plan — looked up by name, returns its limits and flat monthly price (for `tres_load_balancer.load_balancer_type`).
+A load balancer plan - looked up by name, returns its limits and flat monthly price (for `tres_load_balancer.load_balancer_type`).
 
 ## Example Usage
 

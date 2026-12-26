@@ -50,9 +50,9 @@ func (d *projectDataSource) Metadata(_ context.Context, req datasource.MetadataR
 
 func (d *projectDataSource) Schema(_ context.Context, _ datasource.SchemaRequest, resp *datasource.SchemaResponse) {
 	resp.Schema = schema.Schema{
-		MarkdownDescription: "Looks up a **project** — by `id`, by the `uuid` shown in the panel URL, by `name`, or the account's default project (`default = true`). Use its `id` as `project_id` on servers, networks, volumes, databases, load balancers and Kubernetes clusters.",
+		MarkdownDescription: "Looks up a **project** - by `id`, by the `uuid` shown in the panel URL, by `name`, or the account's default project (`default = true`). Use its `id` as `project_id` on servers, networks, volumes, databases, load balancers and Kubernetes clusters.",
 		Attributes: map[string]schema.Attribute{
-			"id":          schema.Int64Attribute{Optional: true, Computed: true, MarkdownDescription: "Project ID (integer) — the value `project_id` arguments take."},
+			"id":          schema.Int64Attribute{Optional: true, Computed: true, MarkdownDescription: "Project ID (integer) - the value `project_id` arguments take."},
 			"uuid":        schema.StringAttribute{Optional: true, Computed: true, MarkdownDescription: "Project uuid (as shown in the panel URL)."},
 			"name":        schema.StringAttribute{Optional: true, Computed: true, MarkdownDescription: "Project name (exact match; case-insensitive if there is no exact match). Must be unique on the account."},
 			"default":     schema.BoolAttribute{Optional: true, MarkdownDescription: "Set to `true` to select the account's default project."},
@@ -166,7 +166,7 @@ func (d *projectDataSource) byName(ctx context.Context, name string) (projectAPI
 		}
 		return projectAPI{}, fmt.Errorf("no project named %q (projects: %s)", name, strings.Join(names, ", "))
 	default:
-		return projectAPI{}, fmt.Errorf("%d projects are named %q — select one by `id` or `uuid` instead", len(matches), name)
+		return projectAPI{}, fmt.Errorf("%d projects are named %q - select one by `id` or `uuid` instead", len(matches), name)
 	}
 }
 

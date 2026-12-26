@@ -51,14 +51,14 @@ func (d *databasePlanDataSource) Metadata(_ context.Context, req datasource.Meta
 
 func (d *databasePlanDataSource) Schema(_ context.Context, _ datasource.SchemaRequest, resp *datasource.SchemaResponse) {
 	resp.Schema = schema.Schema{
-		MarkdownDescription: "A managed database plan — looked up by engine + version + size (`ram_gb`), returns `plan_id` and specs (for `tres_database.plan_id`). If no version is given, the newest is selected.",
+		MarkdownDescription: "A managed database plan - looked up by engine + version + size (`ram_gb`), returns `plan_id` and specs (for `tres_database.plan_id`). If no version is given, the newest is selected.",
 		Attributes: map[string]schema.Attribute{
 			"engine":             schema.StringAttribute{Required: true, MarkdownDescription: "`mysql` | `postgres` | `valkey` | `mongodb`"},
 			"version":            schema.StringAttribute{Optional: true, Computed: true, MarkdownDescription: "Engine version (e.g. `8.4`). If omitted, the newest version is selected; the resolved version is returned."},
-			"ram_gb":             schema.Float64Attribute{Required: true, MarkdownDescription: "Memory (GB) — selects the size (e.g. `1`, `4`, `8`)."},
-			"id":                 schema.Int64Attribute{Computed: true, MarkdownDescription: "`plan_id` — assign to `tres_database.plan_id`."},
+			"ram_gb":             schema.Float64Attribute{Required: true, MarkdownDescription: "Memory (GB) - selects the size (e.g. `1`, `4`, `8`)."},
+			"id":                 schema.Int64Attribute{Computed: true, MarkdownDescription: "`plan_id` - assign to `tres_database.plan_id`."},
 			"vcpu":               schema.Int64Attribute{Computed: true, MarkdownDescription: "Number of vCPU cores."},
-			"name":               schema.StringAttribute{Computed: true, MarkdownDescription: "Plan name (e.g. `MySQL 8.4 — Standard`)."},
+			"name":               schema.StringAttribute{Computed: true, MarkdownDescription: "Plan name (e.g. `MySQL 8.4 - Standard`)."},
 			"base_monthly_price": schema.Float64Attribute{Computed: true, MarkdownDescription: "Monthly compute price (excluding disk)."},
 			"currency":           schema.StringAttribute{Computed: true, MarkdownDescription: "Currency (e.g. `TRY`, `USD`)."},
 			"min_disk_gb":        schema.Int64Attribute{Computed: true, MarkdownDescription: "Minimum disk (GB)."},
@@ -94,7 +94,7 @@ func (d *databasePlanDataSource) Read(ctx context.Context, req datasource.ReadRe
 		}
 	}
 	if len(enginePlans) == 0 {
-		resp.Diagnostics.AddError("Motor bulunamadı", fmt.Sprintf("'%s' için plan yok — geçerli motorlar GET /database-types çıktısında.", engine))
+		resp.Diagnostics.AddError("Motor bulunamadı", fmt.Sprintf("'%s' için plan yok - geçerli motorlar GET /database-types çıktısında.", engine))
 		return
 	}
 
@@ -127,13 +127,13 @@ func (d *databasePlanDataSource) Read(ctx context.Context, req datasource.ReadRe
 	}
 
 	if len(availRAM) == 0 {
-		resp.Diagnostics.AddError("Sürüm bulunamadı", fmt.Sprintf("%s için '%s' sürümü yok — GET /database-types çıktısına bakın.", engine, version))
+		resp.Diagnostics.AddError("Sürüm bulunamadı", fmt.Sprintf("%s için '%s' sürümü yok - GET /database-types çıktısına bakın.", engine, version))
 		return
 	}
 	resp.Diagnostics.AddError("Boyut bulunamadı", fmt.Sprintf("%s %s için ram_gb=%g yok. Mevcut ram_gb: %s", engine, version, want, strings.Join(availRAM, ", ")))
 }
 
-// newestDBVersion — motorun en yeni sürümü (segment-bazlı sayısal karşılaştırma: "8.4" > "8.0", "18" > "9").
+// newestDBVersion - motorun en yeni sürümü (segment-bazlı sayısal karşılaştırma: "8.4" > "8.0", "18" > "9").
 func newestDBVersion(plans []dbPlanAPI) string {
 	seen := map[string]bool{}
 	var vs []string
@@ -150,7 +150,7 @@ func newestDBVersion(plans []dbPlanAPI) string {
 	return vs[0]
 }
 
-// cmpVersion — noktayla ayrılmış sayısal segmentleri karşılaştırır. a>b ise +1, a<b ise -1, eşitse 0.
+// cmpVersion - noktayla ayrılmış sayısal segmentleri karşılaştırır. a>b ise +1, a<b ise -1, eşitse 0.
 func cmpVersion(a, b string) int {
 	as, bs := strings.Split(a, "."), strings.Split(b, ".")
 	n := len(as)

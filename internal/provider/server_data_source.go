@@ -35,7 +35,7 @@ func (d *serverDataSource) Metadata(_ context.Context, req datasource.MetadataRe
 
 func (d *serverDataSource) Schema(_ context.Context, _ datasource.SchemaRequest, resp *datasource.SchemaResponse) {
 	resp.Schema = schema.Schema{
-		MarkdownDescription: "Reads an existing **cloud server** by its ID (uuid) — use it to reference servers created outside Terraform, or to inspect one before running `terraform import`.",
+		MarkdownDescription: "Reads an existing **cloud server** by its ID (uuid) - use it to reference servers created outside Terraform, or to inspect one before running `terraform import`.",
 		Attributes: map[string]schema.Attribute{
 			"id":            schema.StringAttribute{Required: true, MarkdownDescription: "Server ID (uuid)."},
 			"name":          schema.StringAttribute{Computed: true, MarkdownDescription: "Server name (hostname)."},

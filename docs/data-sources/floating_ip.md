@@ -3,12 +3,12 @@
 page_title: "tres_floating_ip Data Source - terraform-provider-tres"
 subcategory: ""
 description: |-
-  Reads an existing floating IP by its ID — use it to reference the IP or inspect one before an import.
+  Reads an existing floating IP by its ID - use it to reference the IP or inspect one before an import.
 ---
 
 # tres_floating_ip (Data Source)
 
-Reads an existing **floating IP** by its ID — use it to reference the IP or inspect one before an import.
+Reads an existing **floating IP** by its ID - use it to reference the IP or inspect one before an import.
 
 ## Example Usage
 

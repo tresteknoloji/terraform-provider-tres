@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.12.1 (2026-12-26)
+
+### Documentation
+
+- Punctuation cleanup across the provider documentation, examples, schema descriptions and
+  messages. No change in behavior; existing configurations and state are unaffected.
+
 ## 0.12.0 (2026-12-26)
 
 Works best with version 1.17.0 of the Tres API, which sends the answers below.
@@ -21,12 +28,12 @@ Needs version 1.15.0 of the Tres API.
 
 ### New
 
-- **IP source on servers:** `ip_source` on `tres_server` — where a new server's IP addresses come
+- **IP source on servers:** `ip_source` on `tres_server` - where a new server's IP addresses come
   from: `byoip` (the default, the same as leaving it out: your own IP block (BYOIP) first, not
   billed; the Tres pool, billed, when you have no block or it is full) or `shared` (always the Tres
-  pool, billed — even when you have a BYOIP block). It applies at creation only and the API does not
+  pool, billed - even when you have a BYOIP block). It applies at creation only and the API does not
   return it: it lives in the Terraform state only. Changing a set value recreates the server (with
-  new IP addresses); removing it, or adding it to an existing or imported server, is only recorded —
+  new IP addresses); removing it, or adding it to an existing or imported server, is only recorded -
   the server keeps its addresses and a warning says so. Any other value is rejected at plan time.
 
 ## 0.10.0 (2026-12-23)
@@ -35,11 +42,11 @@ Needs version 1.14.0 of the Tres API.
 
 ### New
 
-- **Cloud-init on servers:** `user_data` on `tres_server` — a `#cloud-config` document or a script
+- **Cloud-init on servers:** `user_data` on `tres_server` - a `#cloud-config` document or a script
   starting with `#!` that runs once, when the server is created (Linux images only, up to 256 KB).
   It is sensitive, and the API neither stores nor returns it: it lives in the Terraform state only.
   Changing a set value recreates the server (line endings and blank space around the text do not
-  count); removing it, or adding it to an existing or imported server, is only recorded — a warning
+  count); removing it, or adding it to an existing or imported server, is only recorded - a warning
   says that nothing ran. Invalid user data (a tab-indented YAML line, an unsupported format such as
   `#include`, base64-encoded or unrecognised text, more than 256 KB) and user data on an image
   without cloud-init are rejected at plan time, before a replacement could destroy the current server.
@@ -50,21 +57,21 @@ Needs version 1.13.0 of the Tres API.
 
 ### New
 
-- **`tres_network_attachment`:** attach servers to private networks (`tres_network`) with Terraform —
+- **`tres_network_attachment`:** attach servers to private networks (`tres_network`) with Terraform -
   an automatic private address or a fixed `ip` inside the network's range. A new server is attached
   as soon as it has finished provisioning; destroy detaches it. Import as
   `<network_id>/<server_id>`. An attachment made outside Terraform (e.g. in the panel) is adopted
   instead of failing.
-- **Firewalls on servers:** `firewall_id` on `tres_server` — a `tres_firewall` ID applies that
-  firewall (right after the server is created, or in place later — the server is never recreated);
+- **Firewalls on servers:** `firewall_id` on `tres_server` - a `tres_firewall` ID applies that
+  firewall (right after the server is created, or in place later - the server is never recreated);
   `""` removes the firewall. Left out, Terraform does not manage the firewall: one assigned in the
   panel stays as it is and is only reported (`""` = none), so upgrading changes nothing.
 - **Firewalls on load balancers:** `firewall_id` on `tres_load_balancer` decides who may reach the
-  listener ports — set, removed (`""`) and left out the same way as on a server. Only the listener
+  listener ports - set, removed (`""`) and left out the same way as on a server. Only the listener
   ports are ever open; without a firewall they are open to everyone; with one, its rules apply to the
   listener ports only and unmatched traffic is denied.
 - New computed attributes: `networks` on `tres_server` (network, private IP, status), `servers` on
-  `tres_network`, `server_ids` and `load_balancer_ids` on `tres_firewall` (where it is applied) —
+  `tres_network`, `server_ids` and `load_balancer_ids` on `tres_firewall` (where it is applied) -
   also on the matching data sources, together with `firewall_id` on `data.tres_server` and
   `data.tres_load_balancer`.
 
@@ -74,7 +81,7 @@ Needs version 1.13.0 of the Tres API.
   address).
 - `tres_firewall` and the examples no longer say to assign firewalls in the panel.
 - A `tres_network` that still has servers attached is not deleted (the API answers
-  `409 network_in_use`); the error says to detach them first — with `tres_network_attachment`,
+  `409 network_in_use`); the error says to detach them first - with `tres_network_attachment`,
   Terraform detaches them before it deletes the network.
 
 ### Fixed
@@ -92,7 +99,7 @@ Needs version 1.13.0 of the Tres API.
   HTTP → HTTPS redirect, cookie stickiness), `tres_load_balancer_target` (your servers or IP
   addresses, port and weight) and `tres_load_balancer_certificate` (TLS for `https` listeners).
   Data sources `tres_load_balancer` (with its listeners, targets and certificates) and
-  `tres_load_balancer_type`. Load balancers are created without the default listener — listeners
+  `tres_load_balancer_type`. Load balancers are created without the default listener - listeners
   and targets are managed only by their own resources.
 - **`tres_volume_attachment`:** attach, detach and move block volumes with Terraform. Waits until a new
   volume is available and a new server is running; destroy detaches and waits until the volume is
@@ -103,14 +110,14 @@ Needs version 1.13.0 of the Tres API.
   `server_type`. Plans and custom sizes are resized in place, also from one to the other. A disk that
   would shrink is rejected at plan time.
 - **Automatic backups on `tres_server`:** `backup_auto`, `backup_frequency` (`daily` / `weekly`) and
-  `backup_retention` (newest 1–365 kept). The settings are taken from the configuration; an import or
+  `backup_retention` (newest 1-365 kept). The settings are taken from the configuration; an import or
   the first refresh after upgrading reads the current schedule. **Upgrade note:** if automatic
   backups were switched on in the panel, set `backup_auto = true` (and the frequency / retention you
-  use) in the configuration — otherwise the first plan shows `backup_auto = true -> false`.
+  use) in the configuration - otherwise the first plan shows `backup_auto = true -> false`.
 
 ### Changed
 
-- API errors are typed. A resource is removed from the state only when the API answers 404 — any
+- API errors are typed. A resource is removed from the state only when the API answers 404 - any
   other error (500, 403, a timeout …) fails the refresh instead of silently forgetting a live, billed
   object. Deleting an object that is already gone succeeds.
 - HTTP 429 is retried after `Retry-After` (capped at 60 s); reads and other idempotent requests are
@@ -137,6 +144,6 @@ Needs version 1.13.0 of the Tres API.
   configuration, forced a new volume / database.
 - `tres_firewall`: `icmp` / `any` rules without a port failed with "inconsistent result after apply";
   rule values are now validated (action, protocol, port required for `tcp` / `udp`, priority
-  1–9999). The documentation used a `rule { … }` block syntax that the provider does not accept —
+  1-9999). The documentation used a `rule { … }` block syntax that the provider does not accept -
   the examples now use `rule = [ { … } ]`, and note that unmatched traffic is allowed unless the
   list ends with a deny-all rule.

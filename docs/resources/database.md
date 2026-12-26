@@ -3,12 +3,12 @@
 page_title: "tres_database Resource - terraform-provider-tres"
 subcategory: ""
 description: |-
-  A managed database (DBaaS): MySQL, PostgreSQL, Valkey, or MongoDB. The engine and version are determined by plan_id (GET /database-types). Access is closed by default — use allowed_ips to connect.
+  A managed database (DBaaS): MySQL, PostgreSQL, Valkey, or MongoDB. The engine and version are determined by plan_id (GET /database-types). Access is closed by default - use allowed_ips to connect.
 ---
 
 # tres_database (Resource)
 
-A managed database (DBaaS): MySQL, PostgreSQL, Valkey, or MongoDB. The engine and version are determined by `plan_id` (GET `/database-types`). Access is closed by default — use `allowed_ips` to connect.
+A managed database (DBaaS): MySQL, PostgreSQL, Valkey, or MongoDB. The engine and version are determined by `plan_id` (GET `/database-types`). Access is closed by default - use `allowed_ips` to connect.
 
 ## Example Usage
 
@@ -16,7 +16,7 @@ A managed database (DBaaS): MySQL, PostgreSQL, Valkey, or MongoDB. The engine an
 # Resolve engine + version + size to a plan_id (instead of a magic number).
 data "tres_database_plan" "mysql" {
   engine  = "mysql"
-  version = "8.4" # optional — omit to select the newest version
+  version = "8.4" # optional - omit to select the newest version
   ram_gb  = 4     # size: 1, 4, 8
 }
 
@@ -27,7 +27,7 @@ resource "tres_database" "app" {
   db_name     = "appdb"
   auto_backup = true # daily backup (billed per GB-month)
 
-  # Access is closed by default — list the sources allowed to connect.
+  # Access is closed by default - list the sources allowed to connect.
   allowed_ips = [
     "203.0.113.0/24",
   ]
@@ -58,7 +58,7 @@ output "database_uri" {
 - `db_user` (String) Application user. Changing it recreates the database.
 - `disk_gb` (Number) Usable disk (GB). Can only be increased; defaults to the plan minimum.
 - `label` (String) Display name (set on creation).
-- `project_id` (Number) Project ID (integer — see the `tres_project` data source to look one up by name or by the uuid shown in the panel). Defaults to the account's default project; the project actually used is always reported here. A resource cannot be moved between projects: changing a configured value forces a new resource.
+- `project_id` (Number) Project ID (integer - see the `tres_project` data source to look one up by name or by the uuid shown in the panel). Defaults to the account's default project; the project actually used is always reported here. A resource cannot be moved between projects: changing a configured value forces a new resource.
 
 ### Read-Only
 

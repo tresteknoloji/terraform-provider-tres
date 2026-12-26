@@ -40,7 +40,7 @@ func (r *sshKeyResource) Metadata(_ context.Context, req resource.MetadataReques
 
 func (r *sshKeyResource) Schema(_ context.Context, _ resource.SchemaRequest, resp *resource.SchemaResponse) {
 	resp.Schema = schema.Schema{
-		MarkdownDescription: "An SSH key — log in to servers with a key instead of a password.",
+		MarkdownDescription: "An SSH key - log in to servers with a key instead of a password.",
 		Attributes: map[string]schema.Attribute{
 			"id": schema.StringAttribute{
 				Computed:      true,
@@ -98,7 +98,7 @@ func (r *sshKeyResource) Read(ctx context.Context, req resource.ReadRequest, res
 }
 
 func (r *sshKeyResource) Update(ctx context.Context, req resource.UpdateRequest, resp *resource.UpdateResponse) {
-	// public_key RequiresReplace; başka güncellenebilir alan yok — planı state'e yaz.
+	// public_key RequiresReplace; başka güncellenebilir alan yok - planı state'e yaz.
 	var plan sshKeyModel
 	resp.Diagnostics.Append(req.Plan.Get(ctx, &plan)...)
 	resp.Diagnostics.Append(resp.State.Set(ctx, plan)...)
@@ -122,7 +122,7 @@ func (r *sshKeyResource) ImportState(ctx context.Context, req resource.ImportSta
 func (r *sshKeyResource) apply(m *sshKeyModel, api sshKeyAPI) {
 	m.ID = types.StringValue(fmt.Sprintf("%d", api.ID))
 	m.Name = types.StringValue(api.Name)
-	// public_key kullanıcı girdisi (RequiresReplace) — API normalizasyonu drift/inconsistent-result
+	// public_key kullanıcı girdisi (RequiresReplace) - API normalizasyonu drift/inconsistent-result
 	// üretmesin diye EZME; yalnız import'ta (boşken) API'den doldur.
 	if m.PublicKey.IsNull() || m.PublicKey.ValueString() == "" {
 		m.PublicKey = types.StringValue(api.PublicKey)

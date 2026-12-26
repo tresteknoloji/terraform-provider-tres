@@ -32,14 +32,14 @@ resource "tres_server" "web" {
   project_id  = data.tres_project.app.id
   firewall_id = tres_firewall.web.id # changed in place; "" removes it; left out = not managed
 
-  # Cloud-init (optional, Linux images): runs once at the first boot — changing it recreates the servers.
+  # Cloud-init (optional, Linux images): runs once at the first boot - changing it recreates the servers.
   user_data = <<-EOT
     #cloud-config
     packages: [nginx]
   EOT
 }
 
-# A custom size instead of a plan (vcpu + ram_gb + disk_gb) — resized in place, disk grows only.
+# A custom size instead of a plan (vcpu + ram_gb + disk_gb) - resized in place, disk grows only.
 resource "tres_server" "db" {
   name       = "db-01"
   location   = "tr-ist-1"
@@ -94,7 +94,7 @@ resource "tres_firewall" "web" {
     { protocol = "tcp", port = "80", source = "0.0.0.0/0" },
     { protocol = "tcp", port = "443" },
     { protocol = "tcp", port = "22", source = "203.0.113.0/24" },
-    # Unmatched traffic is allowed — end with a deny-all rule to let through only the rules above.
+    # Unmatched traffic is allowed - end with a deny-all rule to let through only the rules above.
     { action = "deny", protocol = "any", source = "0.0.0.0/0", priority = 9999 },
   ]
 }
@@ -114,14 +114,14 @@ resource "tres_network_attachment" "web" {
 resource "tres_network_attachment" "db" {
   network_id = tres_network.internal.id
   server_id  = tres_server.db.id
-  ip         = "10.20.0.5" # optional — a fixed address inside the cidr
+  ip         = "10.20.0.5" # optional - a fixed address inside the cidr
 }
 
 # Resolve plan_id from engine + version + size (instead of a magic number).
 # If version is omitted, the newest is selected.
 data "tres_database_plan" "mysql" {
   engine  = "mysql"
-  version = "8.4" # optional — omit to select the newest version
+  version = "8.4" # optional - omit to select the newest version
   ram_gb  = 4     # size: 1, 4, 8
 }
 
@@ -132,14 +132,14 @@ resource "tres_database" "app" {
   db_name     = "appdb"
   auto_backup = true # daily automatic backup (billed per GB-month)
 
-  # Access is closed by default — add the sources allowed to connect.
+  # Access is closed by default - add the sources allowed to connect.
   allowed_ips = [
     "${tres_server.web[0].ipv4_address}/32",
     "203.0.113.0/24",
   ]
 }
 
-# --- Object storage (S3-compatible) — control plane via the Tres provider ---
+# --- Object storage (S3-compatible) - control plane via the Tres provider ---
 resource "tres_object_storage_key" "app" {
   label = "app"
 }

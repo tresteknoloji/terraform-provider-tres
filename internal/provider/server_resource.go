@@ -39,8 +39,8 @@ type serverModel struct {
 	IPv4         types.Bool    `tfsdk:"ipv4"`
 	IPv6         types.Bool    `tfsdk:"ipv6"`
 	Password     types.String  `tfsdk:"password"`
-	UserData     types.String  `tfsdk:"user_data"` // cloud-init — sent at creation only; the API never returns it
-	IPSource     types.String  `tfsdk:"ip_source"` // byoip | shared — sent at creation only; the API never returns it
+	UserData     types.String  `tfsdk:"user_data"` // cloud-init - sent at creation only; the API never returns it
+	IPSource     types.String  `tfsdk:"ip_source"` // byoip | shared - sent at creation only; the API never returns it
 	ProjectID    types.Int64   `tfsdk:"project_id"`
 	FirewallID   types.String  `tfsdk:"firewall_id"`
 	Status       types.String  `tfsdk:"status"`
@@ -53,7 +53,7 @@ type serverModel struct {
 	MonthlyPrice types.Float64 `tfsdk:"monthly_price"`
 	RootPassword types.String  `tfsdk:"root_password"`
 	Networks     types.List    `tfsdk:"networks"`
-	// Automatic backups — configuration-authoritative (not read back); a change calls backup-schedule.
+	// Automatic backups - configuration-authoritative (not read back); a change calls backup-schedule.
 	BackupAuto      types.Bool   `tfsdk:"backup_auto"`
 	BackupFrequency types.String `tfsdk:"backup_frequency"`
 	BackupRetention types.Int64  `tfsdk:"backup_retention"`
@@ -78,7 +78,7 @@ type serverAPI struct {
 	Networks     []serverNetworkAPI `json:"networks"`    // private networks the server is attached to
 }
 
-// serverNetworkAPI — a private network the server is attached to (server object).
+// serverNetworkAPI - a private network the server is attached to (server object).
 type serverNetworkAPI struct {
 	ID     string `json:"id"`
 	Name   string `json:"name"`
@@ -90,7 +90,7 @@ var serverNetworkObjType = types.ObjectType{AttrTypes: map[string]attr.Type{
 	"id": types.StringType, "name": types.StringType, "ip": types.StringType, "status": types.StringType,
 }}
 
-// serverNetworksValue — the `networks` list of a server (resource and data source).
+// serverNetworksValue - the `networks` list of a server (resource and data source).
 func serverNetworksValue(nets []serverNetworkAPI) (types.List, diag.Diagnostics) {
 	var diags diag.Diagnostics
 	items := make([]attr.Value, 0, len(nets))
@@ -109,7 +109,7 @@ func serverNetworksValue(nets []serverNetworkAPI) (types.List, diag.Diagnostics)
 	return list, diags
 }
 
-// serverBackupAPI — the automatic backup schedule (server detail only; null when never configured).
+// serverBackupAPI - the automatic backup schedule (server detail only; null when never configured).
 type serverBackupAPI struct {
 	Auto      bool   `json:"auto"`
 	Frequency string `json:"frequency"`
@@ -125,7 +125,7 @@ type serverCreateResp struct {
 	RootPasswords []string    `json:"root_passwords"`
 }
 
-// Custom-size limits — the same bounds the API validates for a custom server.
+// Custom-size limits - the same bounds the API validates for a custom server.
 const (
 	customMinVCPU, customMaxVCPU = 1, 64
 	customMinRAM, customMaxRAM   = 1, 256
@@ -141,10 +141,10 @@ func (r *serverResource) Schema(_ context.Context, _ resource.SchemaRequest, res
 	keepStr := []planmodifier.String{stringplanmodifier.UseStateForUnknown()}
 
 	resp.Schema = schema.Schema{
-		MarkdownDescription: "A **cloud server** (virtual machine). Size it either with a plan (`server_type`) or with a custom size (`vcpu` + `ram_gb` + `disk_gb`). `name`, the plan, the custom size and a configured `firewall_id` are updated **in place** (rename / resize / firewall change — the server is NOT destroyed; the disk only grows). Changing `location`, `image`, `ipv4`, `ipv6`, `ssh_keys`, `password`, a configured `project_id`, a set `user_data` or a set `ip_source` forces the server to be recreated. Run cloud-init at the first boot with `user_data`; choose where the IP addresses come from (your own IP block or the Tres pool) with `ip_source`. Attach the server to private networks with `tres_network_attachment`.",
+		MarkdownDescription: "A **cloud server** (virtual machine). Size it either with a plan (`server_type`) or with a custom size (`vcpu` + `ram_gb` + `disk_gb`). `name`, the plan, the custom size and a configured `firewall_id` are updated **in place** (rename / resize / firewall change - the server is NOT destroyed; the disk only grows). Changing `location`, `image`, `ipv4`, `ipv6`, `ssh_keys`, `password`, a configured `project_id`, a set `user_data` or a set `ip_source` forces the server to be recreated. Run cloud-init at the first boot with `user_data`; choose where the IP addresses come from (your own IP block or the Tres pool) with `ip_source`. Attach the server to private networks with `tres_network_attachment`.",
 		Attributes: map[string]schema.Attribute{
 			"id":   schema.StringAttribute{Computed: true, MarkdownDescription: "Server ID (uuid).", PlanModifiers: keepStr},
-			"name": schema.StringAttribute{Required: true, MarkdownDescription: "Server name (hostname). **Mutable** — a change renames the server in place (no replacement)."},
+			"name": schema.StringAttribute{Required: true, MarkdownDescription: "Server name (hostname). **Mutable** - a change renames the server in place (no replacement)."},
 			"location": schema.StringAttribute{
 				Required:            true,
 				MarkdownDescription: "Region name/slug (GET `/locations`). Moving to another region **forces a new server**; another spelling of the same region (slug ↔ name) does not.",
@@ -156,28 +156,28 @@ func (r *serverResource) Schema(_ context.Context, _ resource.SchemaRequest, res
 			},
 			"server_type": schema.StringAttribute{
 				Optional:            true,
-				MarkdownDescription: "Plan name (e.g. `TRS-1`, GET `/server-types` or the `tres_server_type` data source). **Mutable** — a change **resizes** the server in place (a brief migration may occur). Set either `server_type` or a custom size (`vcpu` + `ram_gb` + `disk_gb`), not both. A plan whose disk is smaller than the server's current disk is rejected at plan time (disks cannot shrink).",
+				MarkdownDescription: "Plan name (e.g. `TRS-1`, GET `/server-types` or the `tres_server_type` data source). **Mutable** - a change **resizes** the server in place (a brief migration may occur). Set either `server_type` or a custom size (`vcpu` + `ram_gb` + `disk_gb`), not both. A plan whose disk is smaller than the server's current disk is rejected at plan time (disks cannot shrink).",
 				Validators:          []validator.String{stringvalidator.LengthAtLeast(1)},
 			},
 			"vcpu": schema.Int64Attribute{
 				Optional: true, Computed: true,
-				MarkdownDescription: fmt.Sprintf("Custom size: number of vCPUs (%d–%d). Set together with `ram_gb` and `disk_gb` instead of `server_type`; **mutable** (in-place resize). With `server_type` it is read from the plan.", customMinVCPU, customMaxVCPU),
+				MarkdownDescription: fmt.Sprintf("Custom size: number of vCPUs (%d-%d). Set together with `ram_gb` and `disk_gb` instead of `server_type`; **mutable** (in-place resize). With `server_type` it is read from the plan.", customMinVCPU, customMaxVCPU),
 				Validators:          []validator.Int64{int64validator.Between(customMinVCPU, customMaxVCPU)},
 			},
 			"ram_gb": schema.Float64Attribute{
 				Optional: true, Computed: true,
-				MarkdownDescription: fmt.Sprintf("Custom size: memory in whole GB (%d–%d). **Mutable** (in-place resize). With `server_type` it is read from the plan.", customMinRAM, customMaxRAM),
+				MarkdownDescription: fmt.Sprintf("Custom size: memory in whole GB (%d-%d). **Mutable** (in-place resize). With `server_type` it is read from the plan.", customMinRAM, customMaxRAM),
 				Validators:          []validator.Float64{float64validator.Between(customMinRAM, customMaxRAM), wholeNumberValidator{}},
 			},
 			"disk_gb": schema.Int64Attribute{
 				Optional: true, Computed: true,
-				MarkdownDescription: fmt.Sprintf("Custom size: disk in GB (%d–%d). **Mutable, grow only** — a value smaller than the current disk is rejected at plan time. With `server_type` it is read from the plan.", customMinDisk, customMaxDisk),
+				MarkdownDescription: fmt.Sprintf("Custom size: disk in GB (%d-%d). **Mutable, grow only** - a value smaller than the current disk is rejected at plan time. With `server_type` it is read from the plan.", customMinDisk, customMaxDisk),
 				Validators:          []validator.Int64{int64validator.Between(customMinDisk, customMaxDisk)},
 			},
 			"ssh_keys": schema.ListAttribute{
 				ElementType:         types.StringType,
 				Optional:            true,
-				MarkdownDescription: "SSH key IDs (use `tres_ssh_key.id`). Keys are installed at creation — changing the list **forces a new server**.",
+				MarkdownDescription: "SSH key IDs (use `tres_ssh_key.id`). Keys are installed at creation - changing the list **forces a new server**.",
 				PlanModifiers:       []planmodifier.List{replaceUnlessImportedList{}},
 			},
 			"ipv4": schema.BoolAttribute{
@@ -201,20 +201,20 @@ func (r *serverResource) Schema(_ context.Context, _ resource.SchemaRequest, res
 					"Only Linux images run it (`supports_user_data` in GET `/images`); user data on another image (Windows, FreeBSD, MikroTik, …) is rejected at plan time. " +
 					"At most 256 KB of text; YAML is indented with spaces only (a line that starts with a tab is rejected), and other cloud-init formats (`#include`, `#cloud-boothook`, Jinja templates, MIME multipart) are not supported. " +
 					"Pass plain text, not base64 (no `base64encode`); without the `#cloud-config` header the first line must be a YAML `key:`. " +
-					"Tres does not store it and the API never returns it — it is kept in the Terraform state only (sensitive). " +
+					"Tres does not store it and the API never returns it - it is kept in the Terraform state only (sensitive). " +
 					"Changing a set value **forces a new server** (its disk is wiped); line endings and blank space around the text do not count as a change. " +
-					"Removing it, or adding it to an existing or imported server, is only recorded — nothing runs on the server (a warning says so). " +
+					"Removing it, or adding it to an existing or imported server, is only recorded - nothing runs on the server (a warning says so). " +
 					"To keep a server when its user data changes, add `lifecycle { ignore_changes = [user_data] }`.",
 				PlanModifiers: []planmodifier.String{userDataReplace{}},
 				Validators:    []validator.String{userDataValidator{}},
 			},
 			"ip_source": schema.StringAttribute{
 				Optional: true,
-				MarkdownDescription: "Where the server's IP addresses come from, at creation: `byoip` (the default — the account's own IP block (BYOIP), not billed, first; " +
-					"the Tres pool, billed, when the account has no block or the block is full) or `shared` (always the Tres pool, billed — even when the account has a BYOIP block). " +
-					"Left out, the default applies. The API does not return it — it is kept in the Terraform state only; the addresses the server got are in `ipv4_address` / `ipv6_address`. " +
+				MarkdownDescription: "Where the server's IP addresses come from, at creation: `byoip` (the default - the account's own IP block (BYOIP), not billed, first; " +
+					"the Tres pool, billed, when the account has no block or the block is full) or `shared` (always the Tres pool, billed - even when the account has a BYOIP block). " +
+					"Left out, the default applies. The API does not return it - it is kept in the Terraform state only; the addresses the server got are in `ipv4_address` / `ipv6_address`. " +
 					"Changing a set value **forces a new server** (with new IP addresses). " +
-					"Removing it, or adding it to an existing or imported server, is only recorded — the server keeps its addresses (a warning says so).",
+					"Removing it, or adding it to an existing or imported server, is only recorded - the server keeps its addresses (a warning says so).",
 				PlanModifiers: []planmodifier.String{ipSourceReplace{}},
 				Validators:    []validator.String{stringvalidator.OneOf(ipSourceBYOIP, ipSourceShared)},
 			},
@@ -225,12 +225,12 @@ func (r *serverResource) Schema(_ context.Context, _ resource.SchemaRequest, res
 			},
 			"firewall_id": schema.StringAttribute{
 				Optional: true, Computed: true,
-				MarkdownDescription: "The firewall of the server. Set it to a `tres_firewall` ID (`tres_firewall.<name>.id`) to apply that firewall — right after the server is created, or **in place** later (the server is not recreated). Set it to `\"\"` to remove the firewall (one assigned outside Terraform afterwards then shows up as a change). **Left out**, Terraform does not manage the firewall: whatever is applied — e.g. assigned in the panel — stays as it is and is only reported here (`\"\"` = none); a server Terraform creates (or recreates) then starts without one. On a server, traffic that matches no rule is allowed — see `tres_firewall`.",
+				MarkdownDescription: "The firewall of the server. Set it to a `tres_firewall` ID (`tres_firewall.<name>.id`) to apply that firewall - right after the server is created, or **in place** later (the server is not recreated). Set it to `\"\"` to remove the firewall (one assigned outside Terraform afterwards then shows up as a change). **Left out**, Terraform does not manage the firewall: whatever is applied - e.g. assigned in the panel - stays as it is and is only reported here (`\"\"` = none); a server Terraform creates (or recreates) then starts without one. On a server, traffic that matches no rule is allowed - see `tres_firewall`.",
 				PlanModifiers:       []planmodifier.String{stringplanmodifier.UseStateForUnknown()},
 			},
 			"networks": schema.ListNestedAttribute{
 				Computed:            true,
-				MarkdownDescription: "Private networks the server is attached to — however they were attached (`tres_network_attachment`, the panel or the API).",
+				MarkdownDescription: "Private networks the server is attached to - however they were attached (`tres_network_attachment`, the panel or the API).",
 				NestedObject: schema.NestedAttributeObject{Attributes: map[string]schema.Attribute{
 					"id":     schema.StringAttribute{Computed: true, MarkdownDescription: "Network ID (uuid)."},
 					"name":   schema.StringAttribute{Computed: true, MarkdownDescription: "Network name."},
@@ -255,7 +255,7 @@ func (r *serverResource) Schema(_ context.Context, _ resource.SchemaRequest, res
 			},
 			"backup_retention": schema.Int64Attribute{
 				Optional: true, Computed: true, Default: int64default.StaticInt64(7),
-				MarkdownDescription: "How many automatic backups to keep — newest N, older pruned (default `7`). Applies when `backup_auto = true`.",
+				MarkdownDescription: "How many automatic backups to keep - newest N, older pruned (default `7`). Applies when `backup_auto = true`.",
 				Validators:          []validator.Int64{int64validator.Between(1, 365)},
 			},
 		},
@@ -264,7 +264,7 @@ func (r *serverResource) Schema(_ context.Context, _ resource.SchemaRequest, res
 
 func (r *serverResource) ConfigValidators(_ context.Context) []resource.ConfigValidator {
 	return []resource.ConfigValidator{
-		// Either a plan or a custom size — not both, not neither.
+		// Either a plan or a custom size - not both, not neither.
 		resourcevalidator.ExactlyOneOf(path.MatchRoot("server_type"), path.MatchRoot("vcpu")),
 		resourcevalidator.RequiredTogether(path.MatchRoot("vcpu"), path.MatchRoot("ram_gb"), path.MatchRoot("disk_gb")),
 	}
@@ -277,7 +277,7 @@ func (r *serverResource) Configure(_ context.Context, req resource.ConfigureRequ
 	r.client, _ = req.ProviderData.(*Client)
 }
 
-// ModifyPlan —
+// ModifyPlan -
 //   - location: another region forces a new server; another spelling of the same region does not;
 //   - unchanged plan → the sizes stay as they are (no "(known after apply)" noise on a rename);
 //   - a new plan whose specs equal the current ones → the sizes are known at plan time;
@@ -309,9 +309,9 @@ func (r *serverResource) ModifyPlan(ctx context.Context, req resource.ModifyPlan
 	}
 }
 
-// serverMayBeRecreated — whether the planned change may create the server again (and so run its
+// serverMayBeRecreated - whether the planned change may create the server again (and so run its
 // user_data): a replacement found so far, or a change of an argument that forces one. It errs on the side
-// of yes — a false positive only costs one GET /images.
+// of yes - a false positive only costs one GET /images.
 func serverMayBeRecreated(plan, state serverModel, resp *resource.ModifyPlanResponse) bool {
 	return len(resp.RequiresReplace) > 0 || userDataReplaces(state.UserData, plan.UserData) || ipSourceReplaces(state.IPSource, plan.IPSource) ||
 		!plan.Image.Equal(state.Image) || !plan.SSHKeys.Equal(state.SSHKeys) ||
@@ -319,9 +319,9 @@ func serverMayBeRecreated(plan, state serverModel, resp *resource.ModifyPlanResp
 		!plan.Password.Equal(state.Password) || !plan.ProjectID.Equal(state.ProjectID)
 }
 
-// planUserDataImage — user_data on an image that does not run cloud-init (Windows, FreeBSD, MikroTik, …) is
+// planUserDataImage - user_data on an image that does not run cloud-init (Windows, FreeBSD, MikroTik, …) is
 // rejected at plan time when the server is going to be created: otherwise a replacement would destroy the
-// current server before the API refuses to create the new one. Best effort — without the image list, or
+// current server before the API refuses to create the new one. Best effort - without the image list, or
 // with an API that does not report supports_user_data, the API decides when the server is created.
 func (r *serverResource) planUserDataImage(ctx context.Context, plan serverModel, created bool, resp *resource.ModifyPlanResponse) {
 	if !created || r.client == nil || !userDataSet(plan.UserData) || !known(plan.Image) {
@@ -329,11 +329,11 @@ func (r *serverResource) planUserDataImage(ctx context.Context, plan serverModel
 	}
 	if supported, found := imageSupportsUserData(ctx, r.client, plan.Image.ValueString()); found && !supported {
 		resp.Diagnostics.AddAttributeError(path.Root("user_data"), "user_data is not supported on this image",
-			fmt.Sprintf("Image %q does not run cloud-init user data — only Linux images do (supports_user_data in GET /images). Remove user_data or choose a Linux image.", plan.Image.ValueString()))
+			fmt.Sprintf("Image %q does not run cloud-init user data - only Linux images do (supports_user_data in GET /images). Remove user_data or choose a Linux image.", plan.Image.ValueString()))
 	}
 }
 
-// modifyUpdatePlan — ModifyPlan for an existing server (location, sizes, disk shrink).
+// modifyUpdatePlan - ModifyPlan for an existing server (location, sizes, disk shrink).
 func (r *serverResource) modifyUpdatePlan(ctx context.Context, req resource.ModifyPlanRequest, resp *resource.ModifyPlanResponse, plan, state, cfg serverModel) {
 	planLocationReplace(ctx, r.client, "location", plan.Location, state.Location, state.Region, req.Private, resp)
 
@@ -360,7 +360,7 @@ func (r *serverResource) modifyUpdatePlan(ctx context.Context, req resource.Modi
 		return
 	}
 
-	// A different plan. Look it up (best effort — without the catalog the sizes are simply unknown).
+	// A different plan. Look it up (best effort - without the catalog the sizes are simply unknown).
 	if r.client == nil {
 		return
 	}
@@ -375,7 +375,7 @@ func (r *serverResource) modifyUpdatePlan(ctx context.Context, req resource.Modi
 	}
 	if known(state.DiskGb) && st.DiskGb < state.DiskGb.ValueInt64() {
 		resp.Diagnostics.AddAttributeError(path.Root("server_type"), "Disk cannot shrink",
-			fmt.Sprintf("Plan %s has a %d GB disk, the server already has %d GB — disks cannot shrink. Pick a plan with at least %d GB of disk, or use a custom size (vcpu, ram_gb, disk_gb) to change only CPU/RAM.",
+			fmt.Sprintf("Plan %s has a %d GB disk, the server already has %d GB - disks cannot shrink. Pick a plan with at least %d GB of disk, or use a custom size (vcpu, ram_gb, disk_gb) to change only CPU/RAM.",
 				st.Name, st.DiskGb, state.DiskGb.ValueInt64(), state.DiskGb.ValueInt64()))
 		return
 	}
@@ -475,7 +475,7 @@ func (r *serverResource) Read(ctx context.Context, req resource.ReadRequest, res
 	resp.Diagnostics.Append(r.apply(&state, out.Server)...)
 	imported := isImported(ctx, req.Private)
 	// server_type: filled right after an import; follows a plan change made outside Terraform (another plan
-	// name). A custom size reported by the API never clears a configured plan — servers resized by older API
+	// name). A custom size reported by the API never clears a configured plan - servers resized by older API
 	// versions report a custom size although they still have the plan's specs.
 	if st := out.Server.ServerType; st != nil && *st != "" {
 		if state.ServerType.IsNull() {
@@ -487,7 +487,7 @@ func (r *serverResource) Read(ctx context.Context, req resource.ReadRequest, res
 		}
 	}
 	// location: filled right after an import from the reported region (the configured spelling is adopted
-	// on the next apply — see ModifyPlan).
+	// on the next apply - see ModifyPlan).
 	if state.Location.IsNull() && out.Server.Region != "" {
 		state.Location = types.StringValue(out.Server.Region)
 	}
@@ -520,7 +520,7 @@ func (r *serverResource) Update(ctx context.Context, req resource.UpdateRequest,
 
 	// name / firewall_id → in place (PUT /servers/{id}); the server is not recreated. Only changed fields
 	// are sent: a field left out stays as it is, an explicit null firewall_id (configured as "") removes
-	// the firewall. A firewall_id left out of the configuration plans the prior value — nothing is sent.
+	// the firewall. A firewall_id left out of the configuration plans the prior value - nothing is sent.
 	put := map[string]any{}
 	if !plan.Name.Equal(state.Name) {
 		put["name"] = plan.Name.ValueString()
@@ -562,15 +562,15 @@ func (r *serverResource) Update(ctx context.Context, req resource.UpdateRequest,
 		resp.Diagnostics.AddError("Server could not be read after the update", err.Error())
 		return
 	}
-	plan.RootPassword = state.RootPassword // only returned at creation — keep it
+	plan.RootPassword = state.RootPassword // only returned at creation - keep it
 	plannedFirewall := plan.FirewallID
 	resp.Diagnostics.Append(r.apply(&plan, out.Server)...)
 	plan.FirewallID = firewallIDAfterUpdate(cfgFirewall, plannedFirewall, plan.FirewallID)
 	resp.Diagnostics.Append(resp.State.Set(ctx, plan)...)
 	resp.Diagnostics.Append(clearImported(ctx, resp.Private)...)
 
-	// user_data is never sent here: it only runs at creation (a change of a set value replaces the server —
-	// see userDataReplaces). Added to a server that had none, it is recorded only — say so.
+	// user_data is never sent here: it only runs at creation (a change of a set value replaces the server -
+	// see userDataReplaces). Added to a server that had none, it is recorded only - say so.
 	if !userDataSet(state.UserData) && userDataSet(plan.UserData) {
 		resp.Diagnostics.Append(userDataNotRunWarning(plan.Name.ValueString()))
 	}
@@ -580,7 +580,7 @@ func (r *serverResource) Update(ctx context.Context, req resource.UpdateRequest,
 	}
 }
 
-// serverUpdateErrorTitle — names what a failed PUT /servers/{id} was changing.
+// serverUpdateErrorTitle - names what a failed PUT /servers/{id} was changing.
 func serverUpdateErrorTitle(body map[string]any) string {
 	_, name := body["name"]
 	_, firewall := body["firewall_id"]
@@ -594,14 +594,14 @@ func serverUpdateErrorTitle(body map[string]any) string {
 	}
 }
 
-// resizeBody — the resize request for the planned size, or needed=false when nothing changes.
+// resizeBody - the resize request for the planned size, or needed=false when nothing changes.
 func (r *serverResource) resizeBody(ctx context.Context, plan, state serverModel, imported bool) (map[string]any, bool, error) {
 	if known(plan.ServerType) {
 		if known(state.ServerType) && sameServerType(ctx, r.client, plan.ServerType.ValueString(), state.ServerType.ValueString()) {
 			return nil, false, nil // the same plan, spelled differently
 		}
 		// Right after an import the configured plan is adopted without a resize when the server already
-		// has its specs. Any other plan change goes to the API — also with equal specs, because the server
+		// has its specs. Any other plan change goes to the API - also with equal specs, because the server
 		// moves to that plan (and its price).
 		if imported && state.ServerType.IsNull() {
 			if known(plan.VCPU) && known(plan.RAMGb) && known(plan.DiskGb) && sameSize(plan.VCPU.ValueInt64(), plan.RAMGb.ValueFloat64(), plan.DiskGb.ValueInt64(), state) {
@@ -640,7 +640,7 @@ func (r *serverResource) Delete(ctx context.Context, req resource.DeleteRequest,
 	if err := ignoreNotFound(r.client.Delete(ctx, "/servers/"+state.ID.ValueString())); err != nil {
 		detail := err.Error()
 		if ErrorCode(err) == "volumes_attached" {
-			detail += "\n\nDetach its block volumes first — manage attachments with `tres_volume_attachment` so Terraform detaches them before it deletes the server."
+			detail += "\n\nDetach its block volumes first - manage attachments with `tres_volume_attachment` so Terraform detaches them before it deletes the server."
 		}
 		resp.Diagnostics.AddError("Server could not be deleted", detail)
 	}
@@ -655,7 +655,7 @@ func (r *serverResource) apply(m *serverModel, api serverAPI) diag.Diagnostics {
 	m.Name = types.StringValue(api.Name)
 	m.Status = types.StringValue(api.Status)
 	m.Region = types.StringValue(api.Region)
-	// image, location, server_type = user input (the API reports display names) — not overwritten.
+	// image, location, server_type = user input (the API reports display names) - not overwritten.
 	m.VCPU = types.Int64Value(api.VCPU)
 	m.RAMGb = types.Float64Value(api.RAMGb)
 	m.DiskGb = types.Int64Value(api.DiskGb)
@@ -664,15 +664,15 @@ func (r *serverResource) apply(m *serverModel, api serverAPI) diag.Diagnostics {
 	m.MonthlyPrice = types.Float64Value(api.MonthlyPrice)
 	setProjectID(&m.ProjectID, api.ProjectID)
 	// firewall_id follows the API ("" = none). Configured, a change outside Terraform is drift; left out
-	// of the configuration, UseStateForUnknown plans the refreshed value — no diff.
+	// of the configuration, UseStateForUnknown plans the refreshed value - no diff.
 	m.FirewallID = firewallIDValue(m.FirewallID, api.FirewallID)
-	// backup_* = configuration-authoritative (mutable) — applied with an action, never overwritten here.
+	// backup_* = configuration-authoritative (mutable) - applied with an action, never overwritten here.
 	var diags diag.Diagnostics
 	m.Networks, diags = serverNetworksValue(api.Networks)
 	return diags
 }
 
-// applyBackupSchedule — POST /servers/{id}/actions/backup-schedule.
+// applyBackupSchedule - POST /servers/{id}/actions/backup-schedule.
 func (r *serverResource) applyBackupSchedule(ctx context.Context, id string, m serverModel) error {
 	body := map[string]any{"backup_auto": m.BackupAuto.ValueBool()}
 	if m.BackupAuto.ValueBool() {
@@ -682,7 +682,7 @@ func (r *serverResource) applyBackupSchedule(ctx context.Context, id string, m s
 	return r.client.Post(ctx, "/servers/"+id+"/actions/backup-schedule", body, nil)
 }
 
-// sameSize — whether the given size equals the server's current size (state).
+// sameSize - whether the given size equals the server's current size (state).
 func sameSize(vcpu int64, ramGb float64, diskGb int64, state serverModel) bool {
 	if !known(state.VCPU) || !known(state.RAMGb) || !known(state.DiskGb) {
 		return false
@@ -692,7 +692,7 @@ func sameSize(vcpu int64, ramGb float64, diskGb int64, state serverModel) bool {
 		diskGb == state.DiskGb.ValueInt64()
 }
 
-// lookupServerType — finds a plan by name (case-insensitive) or numeric id in GET /server-types.
+// lookupServerType - finds a plan by name (case-insensitive) or numeric id in GET /server-types.
 func lookupServerType(ctx context.Context, c *Client, name string) (serverTypeAPI, bool, error) {
 	var out serverTypesResp
 	if err := c.Get(ctx, "/server-types", &out); err != nil {
@@ -706,7 +706,7 @@ func lookupServerType(ctx context.Context, c *Client, name string) (serverTypeAP
 	return serverTypeAPI{}, false, nil
 }
 
-// sameServerType — whether two references (plan name, case-insensitive, or numeric id) name the same plan.
+// sameServerType - whether two references (plan name, case-insensitive, or numeric id) name the same plan.
 func sameServerType(ctx context.Context, c *Client, a, b string) bool {
 	if strings.EqualFold(strings.TrimSpace(a), strings.TrimSpace(b)) {
 		return true
@@ -721,7 +721,7 @@ func sameServerType(ctx context.Context, c *Client, a, b string) bool {
 	return errA == nil && errB == nil && okA && okB && ta.ID == tb.ID
 }
 
-// sshKeyIDs — tres_ssh_key IDs are numeric strings; the API takes integers.
+// sshKeyIDs - tres_ssh_key IDs are numeric strings; the API takes integers.
 func sshKeyIDs(ctx context.Context, list types.List) ([]int64, error) {
 	var strIDs []string
 	if diags := list.ElementsAs(ctx, &strIDs, false); diags.HasError() {
@@ -738,7 +738,7 @@ func sshKeyIDs(ctx context.Context, list types.List) ([]int64, error) {
 	return ids, nil
 }
 
-// wholeNumberValidator — RAM is sized in whole GB.
+// wholeNumberValidator - RAM is sized in whole GB.
 type wholeNumberValidator struct{}
 
 func (wholeNumberValidator) Description(context.Context) string {

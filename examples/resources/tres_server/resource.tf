@@ -4,7 +4,7 @@ resource "tres_ssh_key" "default" {
 }
 
 data "tres_project" "web" {
-  name = "Web" # optional — without project_id the account's default project is used
+  name = "Web" # optional - without project_id the account's default project is used
 }
 
 resource "tres_firewall" "web" {
@@ -24,7 +24,7 @@ resource "tres_server" "web" {
   ssh_keys    = [tres_ssh_key.default.id]
   ipv4        = true
   project_id  = data.tres_project.web.id
-  firewall_id = tres_firewall.web.id # optional — changed in place; "" removes the firewall
+  firewall_id = tres_firewall.web.id # optional - changed in place; "" removes the firewall
 
   # Automatic off-site backups (optional): daily/weekly, keeping the newest N.
   backup_auto      = true
@@ -41,7 +41,7 @@ resource "tres_server" "web" {
   EOT
 
   # IP source (optional): "byoip" (the default) takes the IP addresses from your own IP block (BYOIP)
-  # first, "shared" always from the Tres pool. Applies at creation only — changing it recreates the server.
+  # first, "shared" always from the Tres pool. Applies at creation only - changing it recreates the server.
   # ip_source = "shared"
 }
 
@@ -57,13 +57,13 @@ resource "tres_server" "worker" {
 }
 
 # `name`, `server_type`, the custom size (`vcpu`, `ram_gb`, `disk_gb`) and `firewall_id` are updated
-# in place (rename / resize / firewall change) — the server is not recreated. Disks only grow: a
+# in place (rename / resize / firewall change) - the server is not recreated. Disks only grow: a
 # smaller disk is rejected at plan time. Every other argument forces a new server.
 # `user_data` (cloud-init) runs only when the server is created: changing it recreates the server, while
-# removing it — or adding it to an existing server — changes nothing on the server. Keep a server when
+# removing it - or adding it to an existing server - changes nothing on the server. Keep a server when
 # its user data changes with `lifecycle { ignore_changes = [user_data] }`. Up to 256 KB: a #cloud-config
-# document or a script starting with #! — e.g. user_data = file("cloud-init.yaml").
-# `ip_source` decides where a new server's IP addresses come from: "byoip" (the default — your own IP
+# document or a script starting with #! - e.g. user_data = file("cloud-init.yaml").
+# `ip_source` decides where a new server's IP addresses come from: "byoip" (the default - your own IP
 # block first, not billed; the Tres pool, billed, when you have none or it is full) or "shared" (always
 # the Tres pool). Changing it recreates the server; removing it, or adding it to an existing server,
 # changes nothing on the server.

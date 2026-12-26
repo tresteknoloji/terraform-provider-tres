@@ -32,7 +32,7 @@ type osBucketsResp struct {
 	Buckets  []osBucketAPI `json:"buckets"`
 }
 
-// osBuckets — endpoint bilgisi + bucket listesini getirir (bağlantı bilgisi burada döner).
+// osBuckets - endpoint bilgisi + bucket listesini getirir (bağlantı bilgisi burada döner).
 func osBuckets(ctx context.Context, c *Client) (osBucketsResp, error) {
 	var out osBucketsResp
 	err := c.Get(ctx, "/object-storage/buckets", &out)
@@ -62,7 +62,7 @@ func (r *bucketResource) Metadata(_ context.Context, req resource.MetadataReques
 func (r *bucketResource) Schema(_ context.Context, _ resource.SchemaRequest, resp *resource.SchemaResponse) {
 	usfStr := []planmodifier.String{stringplanmodifier.UseStateForUnknown()}
 	resp.Schema = schema.Schema{
-		MarkdownDescription: "An S3-compatible object storage bucket. The name and settings are fixed at creation (there are no update endpoints — changing them recreates the bucket). Manage objects and policies with the standard `aws` provider, using the returned `endpoint` + `region` and a `tres_object_storage_key`.",
+		MarkdownDescription: "An S3-compatible object storage bucket. The name and settings are fixed at creation (there are no update endpoints - changing them recreates the bucket). Manage objects and policies with the standard `aws` provider, using the returned `endpoint` + `region` and a `tres_object_storage_key`.",
 		Attributes: map[string]schema.Attribute{
 			"id":   schema.StringAttribute{Computed: true, PlanModifiers: usfStr},
 			"name": schema.StringAttribute{Required: true, MarkdownDescription: "Bucket name (3-63 characters; lowercase letters, digits, dots, hyphens).", PlanModifiers: []planmodifier.String{stringplanmodifier.RequiresReplace()}},
@@ -78,7 +78,7 @@ func (r *bucketResource) Schema(_ context.Context, _ resource.SchemaRequest, res
 			},
 			"force_destroy": schema.BoolAttribute{
 				Optional: true, Computed: true, Default: booldefault.StaticBool(false),
-				MarkdownDescription: "If `true`, the bucket is deleted even when it is not empty (defaults to `false` — a non-empty bucket is not deleted and data is preserved).",
+				MarkdownDescription: "If `true`, the bucket is deleted even when it is not empty (defaults to `false` - a non-empty bucket is not deleted and data is preserved).",
 			},
 			"endpoint": schema.StringAttribute{Computed: true, MarkdownDescription: "S3 endpoint (for the `aws` provider).", PlanModifiers: usfStr},
 			"region":   schema.StringAttribute{Computed: true, MarkdownDescription: "S3 region (for the `aws` provider).", PlanModifiers: usfStr},
@@ -110,7 +110,7 @@ func (r *bucketResource) Create(ctx context.Context, req resource.CreateRequest,
 		return
 	}
 
-	// Bucket oluştu — endpoint okunamasa bile state'e YAZ (orphan olmasın); endpoint sonraki okumada dolar.
+	// Bucket oluştu - endpoint okunamasa bile state'e YAZ (orphan olmasın); endpoint sonraki okumada dolar.
 	plan.ID = types.StringValue(plan.Name.ValueString())
 	if out, err := osBuckets(ctx, r.client); err != nil {
 		resp.Diagnostics.AddWarning("Bağlantı bilgisi okunamadı", "endpoint/region boş bırakıldı: "+err.Error())

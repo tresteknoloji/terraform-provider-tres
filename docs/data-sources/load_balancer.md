@@ -3,12 +3,12 @@
 page_title: "tres_load_balancer Data Source - terraform-provider-tres"
 subcategory: ""
 description: |-
-  Reads an existing load balancer by its ID, with its listeners, targets and certificates — to reference one, or to find the IDs for terraform import of its sub-resources.
+  Reads an existing load balancer by its ID, with its listeners, targets and certificates - to reference one, or to find the IDs for terraform import of its sub-resources.
 ---
 
 # tres_load_balancer (Data Source)
 
-Reads an existing **load balancer** by its ID, with its listeners, targets and certificates — to reference one, or to find the IDs for `terraform import` of its sub-resources.
+Reads an existing **load balancer** by its ID, with its listeners, targets and certificates - to reference one, or to find the IDs for `terraform import` of its sub-resources.
 
 ## Example Usage
 

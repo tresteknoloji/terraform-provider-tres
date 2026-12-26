@@ -1,4 +1,4 @@
-# Your servers as backends — traffic goes to each server's primary IP.
+# Your servers as backends - traffic goes to each server's primary IP.
 resource "tres_load_balancer_target" "web" {
   count            = length(tres_server.web)
   load_balancer_id = tres_load_balancer.web.id

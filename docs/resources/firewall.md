@@ -3,12 +3,12 @@
 page_title: "tres_firewall Resource - terraform-provider-tres"
 subcategory: ""
 description: |-
-  Firewall group — an inbound rule set. Apply it with firewall_id on a tres_server or a tres_load_balancer (or in the panel); one firewall can serve many servers and load balancers, and a rule change applies to all of them. Rules are evaluated by priority, lowest first. On a server, traffic that matches no rule is allowed: to let through only what the rules allow, end the list with a deny rule for protocol any from 0.0.0.0/0 at priority 9999 (see the example). On a load balancer the rules only decide who may reach its listener ports, and unmatched traffic is denied — see tres_load_balancer.
+  Firewall group - an inbound rule set. Apply it with firewall_id on a tres_server or a tres_load_balancer (or in the panel); one firewall can serve many servers and load balancers, and a rule change applies to all of them. Rules are evaluated by priority, lowest first. On a server, traffic that matches no rule is allowed: to let through only what the rules allow, end the list with a deny rule for protocol any from 0.0.0.0/0 at priority 9999 (see the example). On a load balancer the rules only decide who may reach its listener ports, and unmatched traffic is denied - see tres_load_balancer.
 ---
 
 # tres_firewall (Resource)
 
-Firewall group — an inbound rule set. Apply it with `firewall_id` on a `tres_server` or a `tres_load_balancer` (or in the panel); one firewall can serve many servers and load balancers, and a rule change applies to all of them. Rules are evaluated by `priority`, lowest first. On a server, **traffic that matches no rule is allowed**: to let through only what the rules allow, end the list with a `deny` rule for protocol `any` from `0.0.0.0/0` at priority `9999` (see the example). On a load balancer the rules only decide who may reach its listener ports, and unmatched traffic is denied — see `tres_load_balancer`.
+Firewall group - an inbound rule set. Apply it with `firewall_id` on a `tres_server` or a `tres_load_balancer` (or in the panel); one firewall can serve many servers and load balancers, and a rule change applies to all of them. Rules are evaluated by `priority`, lowest first. On a server, **traffic that matches no rule is allowed**: to let through only what the rules allow, end the list with a `deny` rule for protocol `any` from `0.0.0.0/0` at priority `9999` (see the example). On a load balancer the rules only decide who may reach its listener ports, and unmatched traffic is denied - see `tres_load_balancer`.
 
 ## Example Usage
 
@@ -45,13 +45,13 @@ output "firewall_applied_to" {
 ### Optional
 
 - `description` (String)
-- `rule` (Attributes List) Inbound traffic rules — a list of objects (`rule = [{ ... }, { ... }]`). (see [below for nested schema](#nestedatt--rule))
+- `rule` (Attributes List) Inbound traffic rules - a list of objects (`rule = [{ ... }, { ... }]`). (see [below for nested schema](#nestedatt--rule))
 
 ### Read-Only
 
 - `id` (String) The ID of this resource.
 - `load_balancer_ids` (List of String) IDs of the load balancers the firewall is applied to. Refreshed on every read.
-- `server_ids` (List of String) IDs of the servers the firewall is applied to (however it was applied — `tres_server.firewall_id`, the panel or the API). Refreshed on every read.
+- `server_ids` (List of String) IDs of the servers the firewall is applied to (however it was applied - `tres_server.firewall_id`, the panel or the API). Refreshed on every read.
 
 <a id="nestedatt--rule"></a>
 ### Nested Schema for `rule`
@@ -60,7 +60,7 @@ Optional:
 
 - `action` (String) `allow` (default) or `deny`.
 - `port` (String) Single port (`80`) or a range (`1000-2000`). Required for `tcp` / `udp`; a `tcp` / `udp` rule without a port is ignored.
-- `priority` (Number) Evaluation order, 1–9999 — lowest first (default: 10, 20, 30, … by position).
+- `priority` (Number) Evaluation order, 1-9999 - lowest first (default: 10, 20, 30, … by position).
 - `protocol` (String) `tcp` (default), `udp`, `icmp` or `any`.
 - `source` (String) Source address or CIDR (default `0.0.0.0/0`).
 

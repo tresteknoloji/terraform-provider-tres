@@ -149,7 +149,7 @@ resource "tres_server" "web" {
 }
 
 // A server created outside Terraform (e.g. in the panel) is imported with an import block: the
-// configured plan, location spelling and creation-time inputs are adopted in place — no new server, no
+// configured plan, location spelling and creation-time inputs are adopted in place - no new server, no
 // resize.
 func TestServerImportAdoption(t *testing.T) {
 	f := newFakeAPI(t)
@@ -248,7 +248,7 @@ resource "tres_server" "web" {
 	}
 }
 
-// Read drops a resource only when the API says 404 — any other error fails the refresh and keeps it.
+// Read drops a resource only when the API says 404 - any other error fails the refresh and keeps it.
 func TestServerReadKeepsStateOnErrors(t *testing.T) {
 	f := newFakeAPI(t)
 	const addr = "tres_server.web"

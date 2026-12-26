@@ -60,7 +60,7 @@ func (d *loadBalancerDataSource) Metadata(_ context.Context, req datasource.Meta
 
 func (d *loadBalancerDataSource) Schema(_ context.Context, _ datasource.SchemaRequest, resp *datasource.SchemaResponse) {
 	resp.Schema = schema.Schema{
-		MarkdownDescription: "Reads an existing **load balancer** by its ID, with its listeners, targets and certificates — to reference one, or to find the IDs for `terraform import` of its sub-resources.",
+		MarkdownDescription: "Reads an existing **load balancer** by its ID, with its listeners, targets and certificates - to reference one, or to find the IDs for `terraform import` of its sub-resources.",
 		Attributes: map[string]schema.Attribute{
 			"id":                 schema.StringAttribute{Required: true, MarkdownDescription: "Load balancer ID (uuid)."},
 			"name":               schema.StringAttribute{Computed: true, MarkdownDescription: "Display name."},
@@ -258,7 +258,7 @@ func (d *loadBalancerTypeDataSource) Metadata(_ context.Context, req datasource.
 
 func (d *loadBalancerTypeDataSource) Schema(_ context.Context, _ datasource.SchemaRequest, resp *datasource.SchemaResponse) {
 	resp.Schema = schema.Schema{
-		MarkdownDescription: "A load balancer plan — looked up by name, returns its limits and flat monthly price (for `tres_load_balancer.load_balancer_type`).",
+		MarkdownDescription: "A load balancer plan - looked up by name, returns its limits and flat monthly price (for `tres_load_balancer.load_balancer_type`).",
 		Attributes: map[string]schema.Attribute{
 			"name":            schema.StringAttribute{Required: true, MarkdownDescription: "Plan name, e.g. `LB-1` (case-insensitive)."},
 			"id":              schema.Int64Attribute{Computed: true, MarkdownDescription: "Plan ID."},

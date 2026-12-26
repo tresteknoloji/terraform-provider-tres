@@ -42,7 +42,7 @@ func (r *lbCertificateResource) Schema(_ context.Context, _ resource.SchemaReque
 	keep := []planmodifier.String{stringplanmodifier.UseStateForUnknown()}
 	adopt := []planmodifier.String{replaceUnlessImportedString{}}
 	resp.Schema = schema.Schema{
-		MarkdownDescription: "A **TLS certificate** uploaded to a `tres_load_balancer`, used by `https` listeners (`certificate_id`). The key is stored encrypted and never returned by the API. Certificates cannot be edited — a new certificate or key replaces the resource, and the `https` listeners that use it are recreated with it. A certificate that is still used by a listener cannot be deleted.",
+		MarkdownDescription: "A **TLS certificate** uploaded to a `tres_load_balancer`, used by `https` listeners (`certificate_id`). The key is stored encrypted and never returned by the API. Certificates cannot be edited - a new certificate or key replaces the resource, and the `https` listeners that use it are recreated with it. A certificate that is still used by a listener cannot be deleted.",
 		Attributes: map[string]schema.Attribute{
 			"id": schema.StringAttribute{
 				Computed:            true,
@@ -56,7 +56,7 @@ func (r *lbCertificateResource) Schema(_ context.Context, _ resource.SchemaReque
 			},
 			"certificate_id": schema.StringAttribute{
 				Computed:            true,
-				MarkdownDescription: "Certificate ID (uuid) — use it as `certificate_id` of an `https` listener.",
+				MarkdownDescription: "Certificate ID (uuid) - use it as `certificate_id` of an `https` listener.",
 				PlanModifiers:       keep,
 			},
 			"name": schema.StringAttribute{
@@ -147,7 +147,7 @@ func (r *lbCertificateResource) Read(ctx context.Context, req resource.ReadReque
 	resp.State.RemoveResource(ctx) // deleted outside Terraform
 }
 
-// Update — every argument forces a replacement; the only in-place change is adopting the PEMs right
+// Update - every argument forces a replacement; the only in-place change is adopting the PEMs right
 // after an import (the API never returns them).
 func (r *lbCertificateResource) Update(ctx context.Context, req resource.UpdateRequest, resp *resource.UpdateResponse) {
 	var plan lbCertificateModel
@@ -170,7 +170,7 @@ func (r *lbCertificateResource) Delete(ctx context.Context, req resource.DeleteR
 	if err := ignoreNotFound(r.client.Delete(ctx, "/load-balancers/"+parts[0]+"/certificates/"+parts[1])); err != nil {
 		detail := err.Error()
 		if IsConflict(err) {
-			detail += "\n\nThe certificate is still used by an https listener — remove or change that listener first."
+			detail += "\n\nThe certificate is still used by an https listener - remove or change that listener first."
 		}
 		resp.Diagnostics.AddError("Certificate could not be deleted", detail)
 	}

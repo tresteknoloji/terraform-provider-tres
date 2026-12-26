@@ -28,7 +28,7 @@ func (d *floatingIPDataSource) Metadata(_ context.Context, req datasource.Metada
 
 func (d *floatingIPDataSource) Schema(_ context.Context, _ datasource.SchemaRequest, resp *datasource.SchemaResponse) {
 	resp.Schema = schema.Schema{
-		MarkdownDescription: "Reads an existing **floating IP** by its ID — use it to reference the IP or inspect one before an import.",
+		MarkdownDescription: "Reads an existing **floating IP** by its ID - use it to reference the IP or inspect one before an import.",
 		Attributes: map[string]schema.Attribute{
 			"id":            schema.StringAttribute{Required: true, MarkdownDescription: "Floating IP ID."},
 			"address":       schema.StringAttribute{Computed: true, MarkdownDescription: "IP address."},

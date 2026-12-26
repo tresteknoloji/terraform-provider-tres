@@ -3,12 +3,12 @@
 page_title: "tres_volume Data Source - terraform-provider-tres"
 subcategory: ""
 description: |-
-  Reads an existing block volume by its ID — use it to reference the volume or inspect one before an import.
+  Reads an existing block volume by its ID - use it to reference the volume or inspect one before an import.
 ---
 
 # tres_volume (Data Source)
 
-Reads an existing **block volume** by its ID — use it to reference the volume or inspect one before an import.
+Reads an existing **block volume** by its ID - use it to reference the volume or inspect one before an import.
 
 ## Example Usage
 

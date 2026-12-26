@@ -41,7 +41,7 @@ func (r *lbTargetResource) Schema(_ context.Context, _ resource.SchemaRequest, r
 	replStr := []planmodifier.String{stringplanmodifier.RequiresReplace()}
 	replInt := []planmodifier.Int64{int64planmodifier.RequiresReplace()}
 	resp.Schema = schema.Schema{
-		MarkdownDescription: "A **target** (backend) of a `tres_load_balancer` — one of your servers (`server_id`) or an IP address (`ip`). Traffic of every listener is spread over the targets. Targets have no in-place updates: changing any argument replaces the target.",
+		MarkdownDescription: "A **target** (backend) of a `tres_load_balancer` - one of your servers (`server_id`) or an IP address (`ip`). Traffic of every listener is spread over the targets. Targets have no in-place updates: changing any argument replaces the target.",
 		Attributes: map[string]schema.Attribute{
 			"id": schema.StringAttribute{
 				Computed:            true,
@@ -72,7 +72,7 @@ func (r *lbTargetResource) Schema(_ context.Context, _ resource.SchemaRequest, r
 			},
 			"weight": schema.Int64Attribute{
 				Optional: true, Computed: true, Default: int64default.StaticInt64(1),
-				MarkdownDescription: "Relative weight, 1–256 (default `1`).",
+				MarkdownDescription: "Relative weight, 1-256 (default `1`).",
 				PlanModifiers:       replInt,
 				Validators:          []validator.Int64{int64validator.Between(1, 256)},
 			},
@@ -111,7 +111,7 @@ func (r *lbTargetResource) Create(ctx context.Context, req resource.CreateReques
 		kind, ref = "server", plan.ServerID.ValueString()
 	}
 
-	// IDs that exist before the create — the new target is the one that was not there.
+	// IDs that exist before the create - the new target is the one that was not there.
 	before := map[int64]bool{}
 	if lb, err := getLoadBalancer(ctx, r.client, lbID); err == nil {
 		for _, t := range lb.Targets {
@@ -133,7 +133,7 @@ func (r *lbTargetResource) Create(ctx context.Context, req resource.CreateReques
 		case "invalid_target":
 			detail += "\n\nA server target must be one of your own servers (not a managed database / load balancer / cluster node); an ip target must be a single IPv4/IPv6 address."
 		case "target_limit_reached":
-			detail += "\n\nThe load balancer's plan allows no more targets — choose a larger load_balancer_type."
+			detail += "\n\nThe load balancer's plan allows no more targets - choose a larger load_balancer_type."
 		}
 		resp.Diagnostics.AddError("Target could not be added", detail)
 		return
@@ -185,7 +185,7 @@ func (r *lbTargetResource) Read(ctx context.Context, req resource.ReadRequest, r
 	resp.State.RemoveResource(ctx) // removed outside Terraform
 }
 
-// Update — every argument forces a replacement; nothing is updated in place.
+// Update - every argument forces a replacement; nothing is updated in place.
 func (r *lbTargetResource) Update(ctx context.Context, req resource.UpdateRequest, resp *resource.UpdateResponse) {
 	var plan lbTargetModel
 	resp.Diagnostics.Append(req.Plan.Get(ctx, &plan)...)
@@ -242,7 +242,7 @@ func portMatches(api *int64, planned types.Int64) bool {
 	return api != nil && *api == planned.ValueInt64()
 }
 
-// ipAddressValidator — a single IPv4/IPv6 address (what the API accepts for an ip target).
+// ipAddressValidator - a single IPv4/IPv6 address (what the API accepts for an ip target).
 type ipAddressValidator struct{}
 
 func (ipAddressValidator) Description(context.Context) string {

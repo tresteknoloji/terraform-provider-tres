@@ -3,12 +3,12 @@
 page_title: "tres_load_balancer_certificate Resource - terraform-provider-tres"
 subcategory: ""
 description: |-
-  A TLS certificate uploaded to a tres_load_balancer, used by https listeners (certificate_id). The key is stored encrypted and never returned by the API. Certificates cannot be edited — a new certificate or key replaces the resource, and the https listeners that use it are recreated with it. A certificate that is still used by a listener cannot be deleted.
+  A TLS certificate uploaded to a tres_load_balancer, used by https listeners (certificate_id). The key is stored encrypted and never returned by the API. Certificates cannot be edited - a new certificate or key replaces the resource, and the https listeners that use it are recreated with it. A certificate that is still used by a listener cannot be deleted.
 ---
 
 # tres_load_balancer_certificate (Resource)
 
-A **TLS certificate** uploaded to a `tres_load_balancer`, used by `https` listeners (`certificate_id`). The key is stored encrypted and never returned by the API. Certificates cannot be edited — a new certificate or key replaces the resource, and the `https` listeners that use it are recreated with it. A certificate that is still used by a listener cannot be deleted.
+A **TLS certificate** uploaded to a `tres_load_balancer`, used by `https` listeners (`certificate_id`). The key is stored encrypted and never returned by the API. Certificates cannot be edited - a new certificate or key replaces the resource, and the `https` listeners that use it are recreated with it. A certificate that is still used by a listener cannot be deleted.
 
 ## Example Usage
 
@@ -20,7 +20,7 @@ resource "tres_load_balancer_certificate" "site" {
   private_key_pem  = file("${path.module}/certs/example.com.key")           # unencrypted PEM key
 }
 
-# Renewing: point the files at the new certificate — Terraform uploads it as a new certificate and
+# Renewing: point the files at the new certificate - Terraform uploads it as a new certificate and
 # recreates the https listeners that use it.
 
 output "certificate_domains" {
@@ -40,7 +40,7 @@ output "certificate_domains" {
 
 ### Read-Only
 
-- `certificate_id` (String) Certificate ID (uuid) — use it as `certificate_id` of an `https` listener.
+- `certificate_id` (String) Certificate ID (uuid) - use it as `certificate_id` of an `https` listener.
 - `domains` (List of String) Domains covered (subject CN + DNS SANs).
 - `expires_at` (String) Expiry timestamp.
 - `id` (String) `<load_balancer_id>/<certificate_id>`.
@@ -53,7 +53,7 @@ The [`terraform import` command](https://developer.hashicorp.com/terraform/cli/c
 
 ```shell
 # Import a certificate as <load_balancer_id>/<certificate_id>. The certificate IDs are listed by the
-# tres_load_balancer data source (certificates[*].id). The PEMs are never returned by the API — they
+# tres_load_balancer data source (certificates[*].id). The PEMs are never returned by the API - they
 # are taken from your configuration on the next apply.
 terraform import tres_load_balancer_certificate.site 2c4e6a80-3b5d-4f71-9a2c-4e6f8a0b2c4d/9f8e7d6c-5b4a-4321-8fed-cba987654321
 ```

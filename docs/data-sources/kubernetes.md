@@ -3,12 +3,12 @@
 page_title: "tres_kubernetes Data Source - terraform-provider-tres"
 subcategory: ""
 description: |-
-  Reads an existing managed Kubernetes cluster by its ID — use it to reference a cluster or inspect one before an import. (The kubeconfig is only returned by the tres_kubernetes resource.)
+  Reads an existing managed Kubernetes cluster by its ID - use it to reference a cluster or inspect one before an import. (The kubeconfig is only returned by the tres_kubernetes resource.)
 ---
 
 # tres_kubernetes (Data Source)
 
-Reads an existing **managed Kubernetes cluster** by its ID — use it to reference a cluster or inspect one before an import. (The kubeconfig is only returned by the `tres_kubernetes` resource.)
+Reads an existing **managed Kubernetes cluster** by its ID - use it to reference a cluster or inspect one before an import. (The kubeconfig is only returned by the `tres_kubernetes` resource.)
 
 ## Example Usage
 

@@ -11,7 +11,7 @@ import (
 	"time"
 )
 
-// newTestClient — a client against a test handler; waits are recorded instead of slept.
+// newTestClient - a client against a test handler; waits are recorded instead of slept.
 func newTestClient(t *testing.T, h http.HandlerFunc) (*Client, *[]time.Duration, *int32) {
 	t.Helper()
 	var hits int32

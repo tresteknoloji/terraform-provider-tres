@@ -12,7 +12,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-testing/terraform"
 )
 
-// Dummy PEM blocks — the fake API only looks at the armor lines (the headers are split so that secret
+// Dummy PEM blocks - the fake API only looks at the armor lines (the headers are split so that secret
 // scanners do not mistake the fixture for a key).
 var (
 	testCertPEM = "-----BEGIN " + "CERTIFICATE-----\nZmFrZSBjZXJ0aWZpY2F0ZQ==\n-----END " + "CERTIFICATE-----\n"

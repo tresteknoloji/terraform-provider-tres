@@ -65,7 +65,7 @@ func TestVolumeAttachment(t *testing.T) {
 				),
 			},
 			{
-				// The volume reports the attachment after a refresh — without a diff.
+				// The volume reports the attachment after a refresh - without a diff.
 				Config: attachmentConfig(f, attachment),
 				ConfigPlanChecks: resource.ConfigPlanChecks{PreApply: []plancheck.PlanCheck{
 					plancheck.ExpectEmptyPlan(),

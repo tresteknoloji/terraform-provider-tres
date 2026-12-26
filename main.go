@@ -9,7 +9,7 @@ import (
 	"github.com/tresteknoloji/terraform-provider-tres/internal/provider"
 )
 
-// Provider sürümü — release'de -ldflags ile set edilir (goreleaser).
+// Provider sürümü - release'de -ldflags ile set edilir (goreleaser).
 var version = "dev"
 
 func main() {

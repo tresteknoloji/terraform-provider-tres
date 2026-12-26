@@ -41,7 +41,7 @@ func (d *serverTypeDataSource) Metadata(_ context.Context, req datasource.Metada
 
 func (d *serverTypeDataSource) Schema(_ context.Context, _ datasource.SchemaRequest, resp *datasource.SchemaResponse) {
 	resp.Schema = schema.Schema{
-		MarkdownDescription: "A server type (package) — looked up by name, returns the id and specs (for `tres_server.server_type`).",
+		MarkdownDescription: "A server type (package) - looked up by name, returns the id and specs (for `tres_server.server_type`).",
 		Attributes: map[string]schema.Attribute{
 			"name":          schema.StringAttribute{Required: true, MarkdownDescription: "Package name (e.g. `TRS-1`)."},
 			"id":            schema.Int64Attribute{Computed: true},
@@ -83,7 +83,7 @@ func (d *serverTypeDataSource) Read(ctx context.Context, req datasource.ReadRequ
 			return
 		}
 	}
-	resp.Diagnostics.AddError("Paket bulunamadı", fmt.Sprintf("'%s' adlı paket yok — GET /server-types listesine bakın.", name))
+	resp.Diagnostics.AddError("Paket bulunamadı", fmt.Sprintf("'%s' adlı paket yok - GET /server-types listesine bakın.", name))
 }
 
 var _ datasource.DataSource = &serverTypeDataSource{}

@@ -26,7 +26,7 @@ func (d *snapshotDataSource) Metadata(_ context.Context, req datasource.Metadata
 
 func (d *snapshotDataSource) Schema(_ context.Context, _ datasource.SchemaRequest, resp *datasource.SchemaResponse) {
 	resp.Schema = schema.Schema{
-		MarkdownDescription: "Reads an existing **snapshot** by its ID — use it to reference the snapshot or inspect one before an import.",
+		MarkdownDescription: "Reads an existing **snapshot** by its ID - use it to reference the snapshot or inspect one before an import.",
 		Attributes: map[string]schema.Attribute{
 			"id":      schema.StringAttribute{Required: true, MarkdownDescription: "Snapshot ID (uuid)."},
 			"label":   schema.StringAttribute{Computed: true, MarkdownDescription: "Label."},

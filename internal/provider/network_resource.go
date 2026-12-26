@@ -35,7 +35,7 @@ type networkAPI struct {
 	Servers   []networkServerAPI `json:"servers"` // servers attached to the network
 }
 
-// networkServerAPI — a server attached to the network (network object).
+// networkServerAPI - a server attached to the network (network object).
 type networkServerAPI struct {
 	ServerID string `json:"server_id"`
 	Name     string `json:"name"`
@@ -47,7 +47,7 @@ var networkServerObjType = types.ObjectType{AttrTypes: map[string]attr.Type{
 	"server_id": types.StringType, "name": types.StringType, "ip": types.StringType, "status": types.StringType,
 }}
 
-// networkServersValue — the `servers` list of a network (resource and data source).
+// networkServersValue - the `servers` list of a network (resource and data source).
 func networkServersValue(servers []networkServerAPI) (types.List, diag.Diagnostics) {
 	var diags diag.Diagnostics
 	items := make([]attr.Value, 0, len(servers))
@@ -77,7 +77,7 @@ func (r *networkResource) Metadata(_ context.Context, req resource.MetadataReque
 func (r *networkResource) Schema(_ context.Context, _ resource.SchemaRequest, resp *resource.SchemaResponse) {
 	repStr := []planmodifier.String{stringplanmodifier.RequiresReplace()}
 	resp.Schema = schema.Schema{
-		MarkdownDescription: "Private network (VPC / VXLAN) — an isolated RFC1918 range. Every argument forces a new network. Attach servers to it with `tres_network_attachment`.",
+		MarkdownDescription: "Private network (VPC / VXLAN) - an isolated RFC1918 range. Every argument forces a new network. Attach servers to it with `tres_network_attachment`.",
 		Attributes: map[string]schema.Attribute{
 			"id":   schema.StringAttribute{Computed: true, MarkdownDescription: "Network ID (uuid).", PlanModifiers: []planmodifier.String{stringplanmodifier.UseStateForUnknown()}},
 			"name": schema.StringAttribute{Required: true, MarkdownDescription: "Network name.", PlanModifiers: repStr},
@@ -90,7 +90,7 @@ func (r *networkResource) Schema(_ context.Context, _ resource.SchemaRequest, re
 			"status": schema.StringAttribute{Computed: true, MarkdownDescription: "Network status."},
 			"servers": schema.ListNestedAttribute{
 				Computed:            true,
-				MarkdownDescription: "Servers attached to the network — however they were attached (`tres_network_attachment`, the panel or the API). Refreshed on every read.",
+				MarkdownDescription: "Servers attached to the network - however they were attached (`tres_network_attachment`, the panel or the API). Refreshed on every read.",
 				NestedObject: schema.NestedAttributeObject{Attributes: map[string]schema.Attribute{
 					"server_id": schema.StringAttribute{Computed: true, MarkdownDescription: "Server ID (uuid)."},
 					"name":      schema.StringAttribute{Computed: true, MarkdownDescription: "Server name."},
@@ -143,7 +143,7 @@ func (r *networkResource) Read(ctx context.Context, req resource.ReadRequest, re
 	resp.Diagnostics.Append(resp.State.Set(ctx, state)...)
 }
 
-// Update — every argument forces a new network; the only in-place change is adopting a configured
+// Update - every argument forces a new network; the only in-place change is adopting a configured
 // project_id into a state that had none (state written by an older provider version).
 func (r *networkResource) Update(ctx context.Context, req resource.UpdateRequest, resp *resource.UpdateResponse) {
 	var plan networkModel
@@ -169,7 +169,7 @@ func (r *networkResource) Delete(ctx context.Context, req resource.DeleteRequest
 	if err := ignoreNotFound(r.client.Delete(ctx, "/networks/"+state.ID.ValueString())); err != nil {
 		detail := err.Error()
 		if ErrorCode(err) == "network_in_use" {
-			detail += "\n\nDetach its servers first — manage attachments with `tres_network_attachment` so Terraform detaches them before it deletes the network."
+			detail += "\n\nDetach its servers first - manage attachments with `tres_network_attachment` so Terraform detaches them before it deletes the network."
 		}
 		resp.Diagnostics.AddError("Network could not be deleted", detail)
 	}

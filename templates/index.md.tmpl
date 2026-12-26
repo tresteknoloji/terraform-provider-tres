@@ -1,7 +1,7 @@
 ---
 page_title: "Tres Cloud Provider"
 description: |-
-  Manage Tres Cloud infrastructure — cloud servers, block storage, load balancers, networking, managed databases, Kubernetes and S3-compatible object storage — as code with Terraform.
+  Manage Tres Cloud infrastructure - cloud servers, block storage, load balancers, networking, managed databases, Kubernetes and S3-compatible object storage - as code with Terraform.
 ---
 
 # Tres Cloud Provider
@@ -18,7 +18,7 @@ S3-compatible object storage as code.
 ## Authentication
 
 Generate a `tres_...` token in the panel under **API & Terraform**. Supply it either in the
-provider block or — preferably — through the `TRES_TOKEN` environment variable so the secret
+provider block or - preferably - through the `TRES_TOKEN` environment variable so the secret
 never lands in your configuration:
 
 ```hcl
@@ -62,14 +62,14 @@ recreate the resource. `terraform plan` always tells you which: in place (`~`) o
 
 | Resource / argument | Change behavior |
 |---|---|
-| `tres_server.name` | In place — renames the server |
-| `tres_server.firewall_id` | In place — a firewall ID applies it, `""` removes it; left out, the firewall is not managed (one assigned in the panel stays) |
-| `tres_server.server_type`, or the custom size `vcpu` / `ram_gb` / `disk_gb` | In place — resizes the server; the disk only grows (a smaller disk is rejected at plan time) |
+| `tres_server.name` | In place - renames the server |
+| `tres_server.firewall_id` | In place - a firewall ID applies it, `""` removes it; left out, the firewall is not managed (one assigned in the panel stays) |
+| `tres_server.server_type`, or the custom size `vcpu` / `ram_gb` / `disk_gb` | In place - resizes the server; the disk only grows (a smaller disk is rejected at plan time) |
 | `tres_server.location`, `image`, `ssh_keys`, `password`, `ipv4`, `ipv6` | Forces a new server |
-| `tres_server.user_data` | Forces a new server — cloud-init runs only at creation; removing it, or adding it to an existing or imported server, is only recorded |
-| `tres_server.ip_source` | Forces a new server — the IP source applies only at creation; removing it, or adding it to an existing or imported server, is only recorded |
-| `tres_volume.size_gb` | In place — grows only |
-| `tres_volume_attachment.server_id` / `volume_id` | Moves the volume — detach + attach |
+| `tres_server.user_data` | Forces a new server - cloud-init runs only at creation; removing it, or adding it to an existing or imported server, is only recorded |
+| `tres_server.ip_source` | Forces a new server - the IP source applies only at creation; removing it, or adding it to an existing or imported server, is only recorded |
+| `tres_volume.size_gb` | In place - grows only |
+| `tres_volume_attachment.server_id` / `volume_id` | Moves the volume - detach + attach |
 | `tres_network_attachment` (any argument) | Detach + attach again (with the new address) |
 | `tres_database` size, backups and `allowed_ips` · `tres_kubernetes` worker count and autoscaling | In place |
 | `tres_firewall` rules · `tres_floating_ip` server and `rdns` | In place |
@@ -77,11 +77,11 @@ recreate the resource. `terraform plan` always tells you which: in place (`~`) o
 | `tres_load_balancer.load_balancer_type`, `location` (another region), `algorithm` | Forces a new load balancer, with a new IP address |
 | `tres_load_balancer_listener` / `_target` / `_certificate` (any argument) | Forces a new listener / target / certificate on the same load balancer |
 | `project_id` (when configured) | Forces a new resource |
-| `location` spelled differently (slug ↔ name, e.g. `tr-ist-1` ↔ `İstanbul`) on a server or load balancer | No change — the same region |
+| `location` spelled differently (slug ↔ name, e.g. `tr-ist-1` ↔ `İstanbul`) on a server or load balancer | No change - the same region |
 
 ## Importing existing infrastructure
 
-Every resource can be adopted into Terraform state — with `terraform import` or an `import` block —
+Every resource can be adopted into Terraform state - with `terraform import` or an `import` block -
 and most have a matching **data source** (`data.tres_server`, `data.tres_load_balancer`, …) to read
 an object's attributes first. Arguments the API does not return (an image slug, a password, SSH
 keys, cloud-init `user_data`, the IP source `ip_source`, certificate PEMs) are taken from your
@@ -100,26 +100,26 @@ was not applied, so it is sent again after the `Retry-After` delay, for up to 10
 that was deleted outside Terraform (HTTP 404) is planned again; any
 other error fails the run with the API's message instead of silently dropping the resource from the
 state. A server suspended by Tres can still be read, but every change is refused
-(`server_suspended`) until it is reinstated — contact support.
+(`server_suspended`) until it is reinstated - contact support.
 
 ## Resources & data sources
 
 | Type | Name | Purpose |
 |---|---|---|
-| resource | `tres_server` | Cloud server — a plan or a custom size; in-place rename / resize |
-| resource | `tres_volume` | Block volume — independent disk (`size_gb` grows in place) |
+| resource | `tres_server` | Cloud server - a plan or a custom size; in-place rename / resize |
+| resource | `tres_volume` | Block volume - independent disk (`size_gb` grows in place) |
 | resource | `tres_volume_attachment` | Attaches a volume to a server (hot-plug) |
 | resource | `tres_load_balancer` | Managed load balancer (IPv4 + IPv6, flat price; optional firewall for the listener ports) |
 | resource | `tres_load_balancer_listener` | Port + protocol (`tcp` / `http` / `https`) of a load balancer |
-| resource | `tres_load_balancer_target` | Backend of a load balancer — a server or an IP address |
+| resource | `tres_load_balancer_target` | Backend of a load balancer - a server or an IP address |
 | resource | `tres_load_balancer_certificate` | TLS certificate for `https` listeners |
 | resource | `tres_ssh_key` | SSH key |
 | resource | `tres_floating_ip` | Portable IP (attach with `server`, reverse DNS via `rdns`) |
-| resource | `tres_firewall` | Firewall group with a list of `rule` objects — applied with `firewall_id` on servers and load balancers |
+| resource | `tres_firewall` | Firewall group with a list of `rule` objects - applied with `firewall_id` on servers and load balancers |
 | resource | `tres_snapshot` | Server snapshot |
 | resource | `tres_network` | Private network (VPC) |
 | resource | `tres_network_attachment` | Attaches a server to a private network (automatic or fixed private IP) |
-| resource | `tres_database` | Managed database — MySQL / PostgreSQL / Valkey / MongoDB |
+| resource | `tres_database` | Managed database - MySQL / PostgreSQL / Valkey / MongoDB |
 | resource | `tres_kubernetes` | Managed Kubernetes cluster |
 | resource | `tres_bucket` | S3-compatible object-storage bucket |
 | resource | `tres_object_storage_key` | S3 access key (pairs with the standard `aws` provider) |

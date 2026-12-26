@@ -3,12 +3,12 @@
 page_title: "tres_bucket Resource - terraform-provider-tres"
 subcategory: ""
 description: |-
-  An S3-compatible object storage bucket. The name and settings are fixed at creation (there are no update endpoints — changing them recreates the bucket). Manage objects and policies with the standard aws provider, using the returned endpoint + region and a tres_object_storage_key.
+  An S3-compatible object storage bucket. The name and settings are fixed at creation (there are no update endpoints - changing them recreates the bucket). Manage objects and policies with the standard aws provider, using the returned endpoint + region and a tres_object_storage_key.
 ---
 
 # tres_bucket (Resource)
 
-An S3-compatible object storage bucket. The name and settings are fixed at creation (there are no update endpoints — changing them recreates the bucket). Manage objects and policies with the standard `aws` provider, using the returned `endpoint` + `region` and a `tres_object_storage_key`.
+An S3-compatible object storage bucket. The name and settings are fixed at creation (there are no update endpoints - changing them recreates the bucket). Manage objects and policies with the standard `aws` provider, using the returned `endpoint` + `region` and a `tres_object_storage_key`.
 
 ## Example Usage
 
@@ -33,7 +33,7 @@ output "bucket_endpoint" {
 
 ### Optional
 
-- `force_destroy` (Boolean) If `true`, the bucket is deleted even when it is not empty (defaults to `false` — a non-empty bucket is not deleted and data is preserved).
+- `force_destroy` (Boolean) If `true`, the bucket is deleted even when it is not empty (defaults to `false` - a non-empty bucket is not deleted and data is preserved).
 - `public` (Boolean) Public read access (defaults to `false`).
 - `quota_gb` (Number) Size quota (GB). Unlimited if omitted.
 

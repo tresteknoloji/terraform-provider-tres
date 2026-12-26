@@ -3,12 +3,12 @@
 page_title: "tres_ssh_key Resource - terraform-provider-tres"
 subcategory: ""
 description: |-
-  An SSH key — log in to servers with a key instead of a password.
+  An SSH key - log in to servers with a key instead of a password.
 ---
 
 # tres_ssh_key (Resource)
 
-An SSH key — log in to servers with a key instead of a password.
+An SSH key - log in to servers with a key instead of a password.
 
 ## Example Usage
 

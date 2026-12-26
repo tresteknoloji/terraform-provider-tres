@@ -11,7 +11,7 @@ tidy:
 build:
 	go build -o $(BINARY)
 
-# Local dev install — Terraform finds the plugin here (no registry needed).
+# Local dev install - Terraform finds the plugin here (no registry needed).
 install: build
 	mkdir -p $(PLUGIN_DIR)
 	cp $(BINARY) $(PLUGIN_DIR)/
