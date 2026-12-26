@@ -250,6 +250,77 @@ func TestNetworkAttachmentDetachedOutsideAndNotReady(t *testing.T) {
 	})
 }
 
+// API 1.18.0: the attach answer is "attaching" and the interface is set up in the background; creating the
+// resource waits until it is "attached", so whatever depends on the private address finds it working.
+func TestNetworkAttachmentWaitsUntilReady(t *testing.T) {
+	f := newFakeAPI(t)
+	const addr = "tres_network_attachment.app"
+	netPath := func() string { return "/networks/" + f.networkByName("internal").ID }
+	resource.UnitTest(t, resource.TestCase{
+		ProtoV6ProviderFactories: testProviderFactories,
+		Steps: []resource.TestStep{
+			{Config: netAttachConfig(f, ``)},
+			{
+				PreConfig: func() { f.setAttachSettle(3, false) },
+				Config:    netAttachConfig(f, netAttachment("")),
+				Check: resource.ComposeAggregateTestCheckFunc(
+					resource.TestCheckResourceAttr(addr, "status", "attached"),
+					resource.TestCheckResourceAttr(addr, "ip", "10.20.0.10"),
+					func(*terraform.State) error {
+						if n := f.count(http.MethodGet, netPath()); n < 4 {
+							return fmt.Errorf("network reads = %d, want at least 4 (3 × attaching, then attached)", n)
+						}
+						return nil
+					},
+				),
+			},
+			{
+				Config: netAttachConfig(f, netAttachment("")),
+				ConfigPlanChecks: resource.ConfigPlanChecks{PreApply: []plancheck.PlanCheck{
+					plancheck.ExpectEmptyPlan(),
+				}},
+			},
+		},
+	})
+}
+
+// The interface could not be set up (status error): the apply fails, the attachment stays in the state as
+// tainted, and the next apply detaches it and attaches it again.
+func TestNetworkAttachmentErrorIsReplaced(t *testing.T) {
+	f := newFakeAPI(t)
+	const addr = "tres_network_attachment.app"
+	resource.UnitTest(t, resource.TestCase{
+		ProtoV6ProviderFactories: testProviderFactories,
+		Steps: []resource.TestStep{
+			{Config: netAttachConfig(f, ``)},
+			{
+				PreConfig:   func() { f.setAttachSettle(1, true) },
+				Config:      netAttachConfig(f, netAttachment("")),
+				ExpectError: regexp.MustCompile(`(?s)could not be set up on the server.*Apply again`),
+			},
+			{
+				PreConfig: func() { f.setAttachSettle(1, false) },
+				Config:    netAttachConfig(f, netAttachment("")),
+				ConfigPlanChecks: resource.ConfigPlanChecks{PreApply: []plancheck.PlanCheck{
+					plancheck.ExpectResourceAction(addr, plancheck.ResourceActionDestroyBeforeCreate),
+				}},
+				Check: resource.ComposeAggregateTestCheckFunc(
+					resource.TestCheckResourceAttr(addr, "status", "attached"),
+					func(*terraform.State) error {
+						if n := f.attachmentCount(); n != 1 {
+							return fmt.Errorf("attachments = %d, want 1 (the failed one was detached)", n)
+						}
+						return nil
+					},
+				),
+			},
+		},
+	})
+	if f.attachmentCount() != 0 {
+		t.Fatalf("attachments left = %d, want 0", f.attachmentCount())
+	}
+}
+
 // Attached outside Terraform (e.g. in the panel): the resource adopts it instead of failing with
 // already_attached - unless it is configured with another address.
 func TestNetworkAttachmentAdoptsExisting(t *testing.T) {

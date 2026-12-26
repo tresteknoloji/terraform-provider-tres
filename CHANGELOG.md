@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.13.0 (2026-12-26)
+
+Works best with version 1.18.0 of the Tres API. With older API versions nothing changes.
+
+### Improved
+
+- **`tres_network_attachment` waits until the private interface is ready:** from API 1.18.0 on, the
+  attach request answers `status = "attaching"` while the platform sets up the server's private
+  network interface in the background. Creating the resource now waits (up to 10 minutes) until the
+  status is `attached`, so resources and provisioners that use the private address find it working.
+  Before, `apply` could finish while the interface was still being set up.
+- If the interface cannot be set up (`status = "error"`), `apply` fails with a clear message and the
+  attachment is kept in the state as tainted: the next `apply` detaches it and attaches it again.
+- The `status` attribute now reports `attaching`, `attached` or `error`.
+
 ## 0.12.1 (2026-12-26)
 
 ### Documentation

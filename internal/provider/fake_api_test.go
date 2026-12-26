@@ -43,11 +43,28 @@ type fakeAPI struct {
 	lbs       map[string]*fakeLB
 	firewalls map[string]*firewallAPI
 	netAtts   []*fakeNetAttachment
+	// attachSettle > 0 → like API 1.18.0: attach answers "attaching", and GET /networks/{id} reports
+	// "attaching" that many times before the attachment becomes "attached" (or "error" with attachFail).
+	attachSettle int
+	attachFail   bool
 }
 
 // fakeNetAttachment - a server attached to a private network.
 type fakeNetAttachment struct {
 	networkID, serverID, ip string
+	pending                 int  // reads left reporting "attaching"
+	fail                    bool // then "error" instead of "attached"
+}
+
+// status - the attachment's status as the API reports it (old API: always "attached").
+func (a *fakeNetAttachment) status() string {
+	switch {
+	case a.pending > 0:
+		return "attaching"
+	case a.fail:
+		return "error"
+	}
+	return "attached"
 }
 
 const fakeToken = "tres_test_token"
@@ -185,6 +202,14 @@ func (f *fakeAPI) setSuspended(name string, v bool) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	s.suspended = v
+}
+
+// setAttachSettle - attachments made from now on are "attaching" for `reads` network reads, then "attached"
+// (or "error" when fail is set), like API 1.18.0. reads = 0 → "attached" at once (older API).
+func (f *fakeAPI) setAttachSettle(reads int, fail bool) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.attachSettle, f.attachFail = reads, fail
 }
 
 // addServer - a server created outside Terraform.
@@ -713,7 +738,7 @@ func (f *fakeAPI) serverView(s *fakeServer) serverAPI {
 	for _, a := range f.netAtts {
 		if a.serverID == s.api.ID {
 			if n := f.networks[a.networkID]; n != nil {
-				v.Networks = append(v.Networks, serverNetworkAPI{ID: n.ID, Name: n.Name, IP: a.ip, Status: "attached"})
+				v.Networks = append(v.Networks, serverNetworkAPI{ID: n.ID, Name: n.Name, IP: a.ip, Status: a.status()})
 			}
 		}
 	}
@@ -856,8 +881,9 @@ func (f *fakeAPI) attachNetwork(w http.ResponseWriter, n *networkAPI, body map[s
 			}
 		}
 	}
-	f.netAtts = append(f.netAtts, &fakeNetAttachment{networkID: n.ID, serverID: s.api.ID, ip: ip})
-	f.write(w, http.StatusCreated, map[string]any{"attachment": networkAttachmentAPI{NetworkID: n.ID, ServerID: s.api.ID, IP: ip, Status: "attached"}})
+	a := &fakeNetAttachment{networkID: n.ID, serverID: s.api.ID, ip: ip, pending: f.attachSettle, fail: f.attachFail}
+	f.netAtts = append(f.netAtts, a)
+	f.write(w, http.StatusCreated, map[string]any{"attachment": networkAttachmentAPI{NetworkID: n.ID, ServerID: s.api.ID, IP: ip, Status: a.status()}})
 }
 
 // networkView - the network object as the API reports it, with its attached servers.
@@ -867,7 +893,10 @@ func (f *fakeAPI) networkView(n *networkAPI) networkAPI {
 	for _, a := range f.netAtts {
 		if a.networkID == n.ID {
 			if s := f.servers[a.serverID]; s != nil {
-				v.Servers = append(v.Servers, networkServerAPI{ServerID: s.api.ID, Name: s.api.Name, IP: a.ip, Status: "attached"})
+				v.Servers = append(v.Servers, networkServerAPI{ServerID: s.api.ID, Name: s.api.Name, IP: a.ip, Status: a.status()})
+				if a.pending > 0 {
+					a.pending-- // each read moves the set-up forward
+				}
 			}
 		}
 	}

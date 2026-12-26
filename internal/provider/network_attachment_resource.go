@@ -19,6 +19,10 @@ import (
 // networkAttachTimeout - how long Create waits for a new server to finish provisioning before it attaches it.
 var networkAttachTimeout = 15 * time.Minute
 
+// networkReadyTimeout - how long Create then waits for the attachment to be set up (status attaching → attached).
+// API 1.18.0+ answers the attach request with "attaching" and sets the interface up in the background.
+var networkReadyTimeout = 10 * time.Minute
+
 type networkAttachmentResource struct{ client *Client }
 
 func NewNetworkAttachmentResource() resource.Resource { return &networkAttachmentResource{} }
@@ -49,7 +53,7 @@ func (r *networkAttachmentResource) Metadata(_ context.Context, req resource.Met
 func (r *networkAttachmentResource) Schema(_ context.Context, _ resource.SchemaRequest, resp *resource.SchemaResponse) {
 	repl := []planmodifier.String{stringplanmodifier.RequiresReplace()}
 	resp.Schema = schema.Schema{
-		MarkdownDescription: "Attaches a `tres_server` to a private network (`tres_network`): the server gets a network interface with a private IPv4 address in the network's range - picked automatically, or the one you set in `ip`. A new server is attached as soon as it has finished provisioning (`apply` waits for it). `destroy` detaches the server (the interface and its private address are removed). Every argument forces a new attachment: changing `network_id`, `server_id` or `ip` detaches and attaches again. A server can be attached to several networks - one `tres_network_attachment` per network.",
+		MarkdownDescription: "Attaches a `tres_server` to a private network (`tres_network`): the server gets a network interface with a private IPv4 address in the network's range - picked automatically, or the one you set in `ip`. A new server is attached as soon as it has finished provisioning, and `apply` then waits until the private interface is ready on the server (`status = \"attached\"`), so resources and provisioners that use the private address find it working. `destroy` detaches the server (the interface and its private address are removed). Every argument forces a new attachment: changing `network_id`, `server_id` or `ip` detaches and attaches again. A server can be attached to several networks - one `tres_network_attachment` per network.",
 		Attributes: map[string]schema.Attribute{
 			"id": schema.StringAttribute{
 				Computed:            true,
@@ -64,7 +68,7 @@ func (r *networkAttachmentResource) Schema(_ context.Context, _ resource.SchemaR
 				PlanModifiers:       repl,
 				Validators:          []validator.String{ipv4AddressValidator{}},
 			},
-			"status": schema.StringAttribute{Computed: true, MarkdownDescription: "Attachment status (`attached`)."},
+			"status": schema.StringAttribute{Computed: true, MarkdownDescription: "Attachment status: `attached` once the private interface is ready on the server (creating the resource waits for this), `attaching` while it is being set up, `error` if it could not be set up (replace the resource to attach again: `terraform apply -replace=<address>`)."},
 		},
 	}
 }
@@ -149,6 +153,43 @@ func (r *networkAttachmentResource) Create(ctx context.Context, req resource.Cre
 	if err != nil {
 		resp.Diagnostics.AddError("Server could not be attached to the network", err.Error())
 		return
+	}
+
+	// The platform sets the interface up in the background: wait until it is ready, so that whatever
+	// depends on the private address (provisioners, other resources) finds it working.
+	if att.Status != "" && att.Status != "attached" {
+		werr := waitFor(ctx, networkReadyTimeout, "the private network interface to be ready", func() (bool, string, error) {
+			cur, found, gerr := r.attached(ctx, netID, srvID)
+			if gerr != nil {
+				return false, "", gerr
+			}
+			if !found {
+				return false, "", fmt.Errorf("the attachment disappeared while it was being set up")
+			}
+			if cur.IP != "" {
+				att.IP = cur.IP
+			}
+			att.Status = cur.Status
+			switch cur.Status {
+			case "attached":
+				return true, cur.Status, nil
+			case "error":
+				return false, cur.Status, fmt.Errorf("the private network interface could not be set up on the server")
+			}
+			return false, cur.Status, nil
+		})
+		if werr != nil {
+			// Keep the attachment in the state (so it can be detached) and fail: Terraform marks the resource
+			// tainted, and the next apply detaches and attaches it again.
+			plan.ID = types.StringValue(joinID(netID, srvID))
+			plan.Status = types.StringValue(att.Status)
+			if !known(plan.IP) || att.IP != "" {
+				plan.IP = stringOrNull(att.IP)
+			}
+			resp.Diagnostics.Append(resp.State.Set(ctx, plan)...)
+			resp.Diagnostics.AddError("Server could not be attached to the network", werr.Error()+". Apply again to detach and re-attach it.")
+			return
+		}
 	}
 
 	plan.ID = types.StringValue(joinID(netID, srvID))
