@@ -90,7 +90,9 @@ recreate the resource. `terraform plan` always tells you which: in place (`~`) o
 | `tres_firewall` rules · `tres_floating_ip` server and `rdns` | In place |
 | `tres_load_balancer.name` / `firewall_id` | In place (`firewall_id` as on a server) |
 | `tres_load_balancer.load_balancer_type`, `location` (another region), `algorithm` | Forces a new load balancer, with a new IP address |
-| `tres_load_balancer_listener` / `_target` / `_certificate` (any argument) | Forces a new listener / target / certificate on the same load balancer |
+| `tres_load_balancer_listener.target_group_id` / `target_port` / `redirect_https` / `sticky` | In place |
+| `tres_load_balancer_target_group` (all but `load_balancer_id`) · `tres_load_balancer_rule.target_group_id` / `host` / `path` / `priority` | In place |
+| other `tres_load_balancer_listener` arguments · `tres_load_balancer_target` / `_certificate` (any argument) | Forces a new listener / target / certificate on the same load balancer |
 | `project_id` (when configured) | Forces a new resource |
 | `location` spelled differently (slug ↔ name, e.g. `tr-ist-1` ↔ `İstanbul`) on a server or load balancer | No change - the same region |
 
@@ -101,7 +103,7 @@ and most have a matching **data source** (`data.tres_server`, `data.tres_load_ba
 an object's attributes first. Arguments the API does not return (an image slug, a password, SSH
 keys, cloud-init `user_data`, the IP source `ip_source`, certificate PEMs) are taken from your
 configuration on the first apply after the import, without recreating the resource. Sub-resources
-of a load balancer are imported as `<load_balancer_id>/<listener_id | target_id | certificate_id>`;
+of a load balancer are imported as `<load_balancer_id>/<listener_id | target_id | certificate_id | target_group_id | rule_id>`;
 a volume attachment as `<volume_id>/<server_id>`, a network attachment as `<network_id>/<server_id>`.
 See the import example on each resource's page.
 
@@ -125,9 +127,11 @@ state. A server suspended by Tres can still be read, but every change is refused
 | resource | `tres_volume` | Block volume - independent disk (`size_gb` grows in place) |
 | resource | `tres_volume_attachment` | Attaches a volume to a server (hot-plug) |
 | resource | `tres_load_balancer` | Managed load balancer (IPv4 + IPv6, flat price; optional firewall for the listener ports) |
-| resource | `tres_load_balancer_listener` | Port + protocol (`tcp` / `http` / `https`) of a load balancer |
-| resource | `tres_load_balancer_target` | Backend of a load balancer - a server or an IP address |
-| resource | `tres_load_balancer_certificate` | TLS certificate for `https` listeners |
+| resource | `tres_load_balancer_listener` | Port + protocol (`tcp` / `http` / `https`) of a load balancer, sending its traffic to a target group |
+| resource | `tres_load_balancer_target` | Backend of a load balancer - a server or an IP address, in a target group |
+| resource | `tres_load_balancer_certificate` | TLS certificate for `https` listeners (all certificates of a load balancer are offered by SNI) |
+| resource | `tres_load_balancer_target_group` | Target group - backends with their own port and health check (one listener per service, or several services on one port) |
+| resource | `tres_load_balancer_rule` | Sends a domain (HTTP `Host` or TLS SNI) and / or a path prefix on a listener to another target group |
 | resource | `tres_ssh_key` | SSH key |
 | resource | `tres_floating_ip` | Portable IP (attach with `server`, reverse DNS via `rdns`) |
 | resource | `tres_firewall` | Firewall group with a list of `rule` objects - applied with `firewall_id` on servers and load balancers |

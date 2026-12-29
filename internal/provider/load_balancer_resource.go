@@ -32,14 +32,43 @@ type lbListenerAPI struct {
 	RedirectHTTPS  bool   `json:"redirect_https"`
 	Sticky         bool   `json:"sticky"`
 	HealthCheck    string `json:"health_check"`
+	// API 1.22.0: the group that gets the traffic no rule matches, and the listener's rules (lowest
+	// priority first). Older APIs report neither: every target serves every listener.
+	TargetGroupID string      `json:"target_group_id,omitempty"`
+	Rules         []lbRuleAPI `json:"rules,omitempty"`
 }
 
 type lbTargetAPI struct {
-	ID     int64  `json:"id"`
-	Type   string `json:"type"`
-	Target string `json:"target"`
-	Port   *int64 `json:"port"`
-	Weight int64  `json:"weight"`
+	ID            int64  `json:"id"`
+	Type          string `json:"type"`
+	Target        string `json:"target"`
+	Port          *int64 `json:"port"`
+	Weight        int64  `json:"weight"`
+	TargetGroupID string `json:"target_group_id,omitempty"` // API 1.22.0
+}
+
+// lbTargetGroupAPI - a target group (API 1.22.0). Every load balancer has a default group: listeners,
+// targets and rules created without target_group_id belong to it.
+type lbTargetGroupAPI struct {
+	ID           string  `json:"id"`
+	Name         string  `json:"name"`
+	IsDefault    bool    `json:"is_default"`
+	Port         *int64  `json:"port"`
+	HealthMode   string  `json:"health_mode"`
+	HealthPath   *string `json:"health_path"`
+	HealthExpect *string `json:"health_expect"`
+	Created      string  `json:"created"`
+}
+
+// lbRuleAPI - a listener rule (API 1.22.0): traffic for host and / or path goes to target_group_id.
+type lbRuleAPI struct {
+	ID            string  `json:"id"`
+	ListenerID    int64   `json:"listener_id"`
+	TargetGroupID string  `json:"target_group_id"`
+	Priority      int64   `json:"priority"`
+	Host          *string `json:"host"`
+	Path          *string `json:"path"`
+	Created       string  `json:"created"`
 }
 
 type lbCertificateAPI struct {
@@ -67,6 +96,37 @@ type loadBalancerAPI struct {
 	Listeners    []lbListenerAPI    `json:"listeners"`
 	Targets      []lbTargetAPI      `json:"targets"`
 	Certificates []lbCertificateAPI `json:"certificates"`
+	TargetGroups []lbTargetGroupAPI `json:"target_groups,omitempty"` // API 1.22.0
+}
+
+// defaultTargetGroupID - the id of the load balancer's default target group ("" before API 1.22.0).
+func (lb loadBalancerAPI) defaultTargetGroupID() string {
+	for _, g := range lb.TargetGroups {
+		if g.IsDefault {
+			return g.ID
+		}
+	}
+	return ""
+}
+
+// targetGroupRefValue - target_group_id of a listener, target or rule in the state. The API names the
+// default target group by its id; in the state it stays null while the prior (configured) value is null,
+// so a configuration that leaves target_group_id out has no diff. Any other group - also one assigned
+// outside Terraform - is reported with its id.
+func targetGroupRefValue(prior types.String, apiRef string, lb loadBalancerAPI) types.String {
+	if apiRef == "" { // API older than 1.22.0: no target groups
+		if known(prior) {
+			return prior
+		}
+		return types.StringNull()
+	}
+	if !known(prior) && strings.EqualFold(apiRef, lb.defaultTargetGroupID()) {
+		return types.StringNull()
+	}
+	if known(prior) && strings.EqualFold(prior.ValueString(), apiRef) {
+		return prior
+	}
+	return types.StringValue(apiRef)
 }
 
 type loadBalancerEnvelope struct {
@@ -84,6 +144,9 @@ type lbTypeAPI struct {
 	TrafficTb      float64 `json:"traffic_tb"`
 	MonthlyPrice   float64 `json:"monthly_price"`
 	Currency       string  `json:"currency"`
+	// API 1.22.0: rules and TLS certificates per load balancer (0 = unlimited; null from older APIs).
+	MaxRules        *int64 `json:"max_rules"`
+	MaxCertificates *int64 `json:"max_certificates"`
 }
 
 type lbTypesResp struct {
@@ -142,6 +205,7 @@ type loadBalancerModel struct {
 	Currency     types.String  `tfsdk:"currency"`
 	TrafficTb    types.Float64 `tfsdk:"traffic_tb"`
 	Created      types.String  `tfsdk:"created"`
+	DefaultGroup types.String  `tfsdk:"default_target_group_id"`
 }
 
 func (r *loadBalancerResource) Metadata(_ context.Context, req resource.MetadataRequest, resp *resource.MetadataResponse) {
@@ -151,7 +215,7 @@ func (r *loadBalancerResource) Metadata(_ context.Context, req resource.Metadata
 func (r *loadBalancerResource) Schema(_ context.Context, _ resource.SchemaRequest, resp *resource.SchemaResponse) {
 	keep := []planmodifier.String{stringplanmodifier.UseStateForUnknown()}
 	resp.Schema = schema.Schema{
-		MarkdownDescription: "A **load balancer** - a managed, dual-stack (IPv4 + IPv6) L4/L7 load balancer at a flat monthly price. Add listeners (`tres_load_balancer_listener`), backends (`tres_load_balancer_target`) and TLS certificates (`tres_load_balancer_certificate`) as separate resources. `name` and a configured `firewall_id` are updated **in place**; changing the type, the location (another region) or the algorithm forces a new load balancer (with a new IP address). `terraform apply` waits until it is `active`.\n\n" +
+		MarkdownDescription: "A **load balancer** - a managed, dual-stack (IPv4 + IPv6) L4/L7 load balancer at a flat monthly price. Add listeners (`tres_load_balancer_listener`), backends (`tres_load_balancer_target`), TLS certificates (`tres_load_balancer_certificate`) and, to send listeners or domains to different backends, target groups (`tres_load_balancer_target_group`) and rules (`tres_load_balancer_rule`) as separate resources. `name` and a configured `firewall_id` are updated **in place**; changing the type, the location (another region) or the algorithm forces a new load balancer (with a new IP address). `terraform apply` waits until it is `active`.\n\n" +
 			"**Firewall.** Only the listener ports of a load balancer are ever reachable - every other port is always closed. Without a firewall the listener ports are open to everyone. With a `tres_firewall`, its rules decide who may reach the listeners; they are applied to the listener ports only, in priority order: an `allow` rule for `tcp` opens the listener ports within its `port` (or range) to its `source`, an `allow` rule for `any` opens every listener port to its `source`, `allow` `icmp` permits ping, `udp` rules are ignored (load balancers listen on TCP) and `deny` rules apply as they are. Unlike on a server, traffic that matches no rule is **denied**.",
 		Attributes: map[string]schema.Attribute{
 			"id": schema.StringAttribute{Computed: true, MarkdownDescription: "Load balancer ID (uuid).", PlanModifiers: keep},
@@ -193,6 +257,11 @@ func (r *loadBalancerResource) Schema(_ context.Context, _ resource.SchemaReques
 			"currency":      schema.StringAttribute{Computed: true, MarkdownDescription: "Currency."},
 			"traffic_tb":    schema.Float64Attribute{Computed: true, MarkdownDescription: "Included traffic (TB per month)."},
 			"created":       schema.StringAttribute{Computed: true, MarkdownDescription: "Creation timestamp.", PlanModifiers: keep},
+			"default_target_group_id": schema.StringAttribute{
+				Computed:            true,
+				MarkdownDescription: "ID of the load balancer's **default target group**: listeners, targets and rules without `target_group_id` belong to it. It cannot be deleted. Null before version 1.22.0 of the Tres API.",
+				PlanModifiers:       keep,
+			},
 		},
 	}
 }
@@ -400,6 +469,7 @@ func (r *loadBalancerResource) apply(m *loadBalancerModel, lb loadBalancerAPI) {
 	m.Currency = types.StringValue(lb.Currency)
 	m.TrafficTb = float64PtrValue(lb.TrafficTb)
 	m.Created = types.StringValue(lb.Created)
+	m.DefaultGroup = stringOrNull(lb.defaultTargetGroupID())
 	setProjectID(&m.ProjectID, lb.ProjectID)
 }
 

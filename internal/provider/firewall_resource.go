@@ -209,13 +209,17 @@ func (r *firewallResource) ImportState(ctx context.Context, req resource.ImportS
 func (r *firewallResource) write(ctx context.Context, create bool, endpoint string, plan firewallModel) (firewallEnvelope, error) {
 	rules := make([]map[string]any, 0, len(plan.Rules))
 	for _, rl := range plan.Rules {
-		rules = append(rules, map[string]any{
+		rule := map[string]any{
 			"action":   rl.Action.ValueString(),
 			"protocol": rl.Protocol.ValueString(),
 			"port":     rl.Port.ValueString(),
 			"source":   rl.Source.ValueString(),
-			"priority": rl.Priority.ValueInt64(),
-		})
+		}
+		// A rule without a priority is left to the API (10, 20, 30, … by position): sending 0 is rejected.
+		if !rl.Priority.IsNull() && !rl.Priority.IsUnknown() {
+			rule["priority"] = rl.Priority.ValueInt64()
+		}
+		rules = append(rules, rule)
 	}
 	body := map[string]any{"name": plan.Name.ValueString(), "description": plan.Description.ValueString(), "rules": rules}
 	var out firewallEnvelope

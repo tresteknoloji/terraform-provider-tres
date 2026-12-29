@@ -5,9 +5,11 @@ import (
 	"fmt"
 	"net"
 	"strconv"
+	"strings"
 
 	"github.com/hashicorp/terraform-plugin-framework-validators/int64validator"
 	"github.com/hashicorp/terraform-plugin-framework-validators/resourcevalidator"
+	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
 	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
@@ -31,6 +33,7 @@ type lbTargetModel struct {
 	Port           types.Int64  `tfsdk:"port"`
 	Weight         types.Int64  `tfsdk:"weight"`
 	Type           types.String `tfsdk:"type"`
+	TargetGroupID  types.String `tfsdk:"target_group_id"`
 }
 
 func (r *lbTargetResource) Metadata(_ context.Context, req resource.MetadataRequest, resp *resource.MetadataResponse) {
@@ -41,7 +44,7 @@ func (r *lbTargetResource) Schema(_ context.Context, _ resource.SchemaRequest, r
 	replStr := []planmodifier.String{stringplanmodifier.RequiresReplace()}
 	replInt := []planmodifier.Int64{int64planmodifier.RequiresReplace()}
 	resp.Schema = schema.Schema{
-		MarkdownDescription: "A **target** (backend) of a `tres_load_balancer` - one of your servers (`server_id`) or an IP address (`ip`). Traffic of every listener is spread over the targets. Targets have no in-place updates: changing any argument replaces the target.",
+		MarkdownDescription: "A **target** (backend) of a `tres_load_balancer` - one of your servers (`server_id`) or an IP address (`ip`) in one of its target groups (the default group unless `target_group_id` is set). A listener spreads its traffic over the targets of its target group; rules send matching traffic to other groups. The plan's target limit counts distinct servers and IP addresses: the same server in several groups, or on several ports, counts once. Targets have no in-place updates: changing any argument replaces the target.",
 		Attributes: map[string]schema.Attribute{
 			"id": schema.StringAttribute{
 				Computed:            true,
@@ -80,6 +83,12 @@ func (r *lbTargetResource) Schema(_ context.Context, _ resource.SchemaRequest, r
 				Computed:            true,
 				MarkdownDescription: "`server` or `ip`.",
 				PlanModifiers:       []planmodifier.String{stringplanmodifier.UseStateForUnknown()},
+			},
+			"target_group_id": schema.StringAttribute{
+				Optional:            true,
+				MarkdownDescription: "Target group of the target - `tres_load_balancer_target_group.<name>.target_group_id`. Left out: the load balancer's default target group. Changing it replaces the target. Needs version 1.22.0 of the Tres API.",
+				PlanModifiers:       replStr,
+				Validators:          []validator.String{stringvalidator.LengthAtLeast(1)},
 			},
 		},
 	}
@@ -126,6 +135,9 @@ func (r *lbTargetResource) Create(ctx context.Context, req resource.CreateReques
 	if known(plan.Port) {
 		body["port"] = plan.Port.ValueInt64()
 	}
+	if known(plan.TargetGroupID) {
+		body["target_group_id"] = plan.TargetGroupID.ValueString()
+	}
 	var out loadBalancerEnvelope
 	if err := r.client.Post(ctx, "/load-balancers/"+lbID+"/targets", body, &out); err != nil {
 		detail := err.Error()
@@ -133,16 +145,27 @@ func (r *lbTargetResource) Create(ctx context.Context, req resource.CreateReques
 		case "invalid_target":
 			detail += "\n\nA server target must be one of your own servers (not a managed database / load balancer / cluster node); an ip target must be a single IPv4/IPv6 address."
 		case "target_limit_reached":
-			detail += "\n\nThe load balancer's plan allows no more targets - choose a larger load_balancer_type."
+			detail += "\n\nThe load balancer's plan allows no more targets (distinct servers and IP addresses) - choose a larger load_balancer_type."
+		case "duplicate_target":
+			detail += "\n\nThis server or IP address is already a target on the same port in this target group."
+		case "invalid_target_group":
+			detail = targetGroupHint(err)
 		}
 		resp.Diagnostics.AddError("Target could not be added", detail)
 		return
 	}
 
+	wantGroup := plan.TargetGroupID.ValueString()
+	if !known(plan.TargetGroupID) {
+		wantGroup = out.LoadBalancer.defaultTargetGroupID()
+	}
 	var found *lbTargetAPI
 	for i := range out.LoadBalancer.Targets {
 		t := &out.LoadBalancer.Targets[i]
 		if before[t.ID] || t.Type != kind || t.Target != ref || !portMatches(t.Port, plan.Port) {
+			continue
+		}
+		if t.TargetGroupID != "" && wantGroup != "" && !strings.EqualFold(t.TargetGroupID, wantGroup) {
 			continue
 		}
 		if found == nil || t.ID > found.ID {
@@ -154,7 +177,7 @@ func (r *lbTargetResource) Create(ctx context.Context, req resource.CreateReques
 		return
 	}
 	plan.ID = types.StringValue(joinID(lbID, strconv.FormatInt(found.ID, 10)))
-	applyTarget(&plan, *found)
+	applyTarget(&plan, *found, out.LoadBalancer)
 	resp.Diagnostics.Append(resp.State.Set(ctx, plan)...)
 }
 
@@ -177,7 +200,7 @@ func (r *lbTargetResource) Read(ctx context.Context, req resource.ReadRequest, r
 	for _, t := range lb.Targets {
 		if strconv.FormatInt(t.ID, 10) == parts[1] {
 			state.LoadBalancerID = types.StringValue(parts[0])
-			applyTarget(&state, t)
+			applyTarget(&state, t, lb)
 			resp.Diagnostics.Append(resp.State.Set(ctx, state)...)
 			return
 		}
@@ -222,8 +245,9 @@ func (r *lbTargetResource) ImportState(ctx context.Context, req resource.ImportS
 	resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("load_balancer_id"), parts[0])...)
 }
 
-func applyTarget(m *lbTargetModel, t lbTargetAPI) {
+func applyTarget(m *lbTargetModel, t lbTargetAPI, lb loadBalancerAPI) {
 	m.Type = types.StringValue(t.Type)
+	m.TargetGroupID = targetGroupRefValue(m.TargetGroupID, t.TargetGroupID, lb)
 	if t.Type == "server" {
 		m.ServerID = types.StringValue(t.Target)
 		m.IP = types.StringNull()

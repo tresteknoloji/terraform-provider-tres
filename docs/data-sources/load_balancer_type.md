@@ -37,8 +37,10 @@ output "small_lb" {
 
 - `currency` (String) Currency.
 - `id` (Number) Plan ID.
+- `max_certificates` (Number) Maximum number of TLS certificates per load balancer (0 = unlimited; null before version 1.22.0 of the Tres API).
 - `max_connections` (Number) Maximum concurrent connections.
-- `max_targets` (Number) Maximum number of targets (0 = unlimited).
+- `max_rules` (Number) Maximum number of listener rules per load balancer (0 = unlimited; null before version 1.22.0 of the Tres API).
+- `max_targets` (Number) Maximum number of targets (0 = unlimited). From version 1.22.0 of the Tres API it counts distinct servers and IP addresses: the same server in several target groups, or on several ports, counts once.
 - `monthly_price` (Number) Flat monthly price.
 - `ram_gb` (Number) Memory (GB).
 - `throughput_mbit` (Number) Throughput (Mbit/s).

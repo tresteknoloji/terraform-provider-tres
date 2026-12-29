@@ -11,7 +11,6 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/booldefault"
-	"github.com/hashicorp/terraform-plugin-framework/resource/schema/boolplanmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/int64planmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
@@ -26,6 +25,8 @@ func NewLoadBalancerListenerResource() resource.Resource { return &lbListenerRes
 type lbListenerModel struct {
 	ID             types.String `tfsdk:"id"`
 	LoadBalancerID types.String `tfsdk:"load_balancer_id"`
+	ListenerID     types.Int64  `tfsdk:"listener_id"`
+	TargetGroupID  types.String `tfsdk:"target_group_id"`
 	Protocol       types.String `tfsdk:"protocol"`
 	Port           types.Int64  `tfsdk:"port"`
 	TargetPort     types.Int64  `tfsdk:"target_port"`
@@ -42,9 +43,9 @@ func (r *lbListenerResource) Metadata(_ context.Context, req resource.MetadataRe
 func (r *lbListenerResource) Schema(_ context.Context, _ resource.SchemaRequest, resp *resource.SchemaResponse) {
 	replStr := []planmodifier.String{stringplanmodifier.RequiresReplace()}
 	replInt := []planmodifier.Int64{int64planmodifier.RequiresReplace()}
-	replBool := []planmodifier.Bool{boolplanmodifier.RequiresReplace()}
 	resp.Schema = schema.Schema{
-		MarkdownDescription: "A **listener** on a `tres_load_balancer` - a public port and protocol that forwards to the load balancer's targets. A port can be used by one listener per load balancer. Listeners have no in-place updates: changing any argument replaces the listener (traffic on that port pauses briefly while it is recreated).",
+		MarkdownDescription: "A **listener** on a `tres_load_balancer` - a public port and protocol that forwards to a target group of the load balancer (its default group unless `target_group_id` is set). A port can be used by one listener per load balancer. Rules (`tres_load_balancer_rule`) send traffic for other domains or paths on the same port to other target groups.\n\n" +
+			"`target_group_id`, `target_port`, `redirect_https` and `sticky` are changed **in place**. Changing the protocol, the port or the certificate replaces the listener (traffic on that port pauses briefly while it is recreated, and its rules are recreated with it).",
 		Attributes: map[string]schema.Attribute{
 			"id": schema.StringAttribute{
 				Computed:            true,
@@ -55,6 +56,16 @@ func (r *lbListenerResource) Schema(_ context.Context, _ resource.SchemaRequest,
 				Required:            true,
 				MarkdownDescription: "ID of the `tres_load_balancer`.",
 				PlanModifiers:       replStr,
+			},
+			"listener_id": schema.Int64Attribute{
+				Computed:            true,
+				MarkdownDescription: "Listener ID (a number) - use it as `listener_id` of a `tres_load_balancer_rule`.",
+				PlanModifiers:       []planmodifier.Int64{int64planmodifier.UseStateForUnknown()},
+			},
+			"target_group_id": schema.StringAttribute{
+				Optional:            true,
+				MarkdownDescription: "Target group that gets the listener's traffic (the traffic none of its rules matches) - `tres_load_balancer_target_group.<name>.target_group_id`. Left out: the load balancer's default target group, where targets without `target_group_id` are. Changed **in place**. Needs version 1.22.0 of the Tres API.",
+				Validators:          []validator.String{stringvalidator.LengthAtLeast(1)},
 			},
 			"protocol": schema.StringAttribute{
 				Required:            true,
@@ -70,8 +81,7 @@ func (r *lbListenerResource) Schema(_ context.Context, _ resource.SchemaRequest,
 			},
 			"target_port": schema.Int64Attribute{
 				Optional:            true,
-				MarkdownDescription: "Port on the targets (defaults to `port`). A target's own `port` takes precedence.",
-				PlanModifiers:       replInt,
+				MarkdownDescription: "Port on the targets (defaults to `port`). A target's own `port` and its target group's `port` take precedence. Changed **in place**.",
 				Validators:          []validator.Int64{int64validator.Between(1, 65535)},
 			},
 			"certificate_id": schema.StringAttribute{
@@ -81,17 +91,16 @@ func (r *lbListenerResource) Schema(_ context.Context, _ resource.SchemaRequest,
 			},
 			"redirect_https": schema.BoolAttribute{
 				Optional: true, Computed: true, Default: booldefault.StaticBool(false),
-				MarkdownDescription: "For an `http` listener: redirect every request to HTTPS (default `false`).",
-				PlanModifiers:       replBool,
+				MarkdownDescription: "For an `http` listener: redirect every request to HTTPS (default `false`). Changed **in place**.",
 			},
 			"sticky": schema.BoolAttribute{
 				Optional: true, Computed: true, Default: booldefault.StaticBool(false),
-				MarkdownDescription: "Cookie-based session stickiness for `http` / `https` listeners (default `false`).",
-				PlanModifiers:       replBool,
+				MarkdownDescription: "Cookie-based session stickiness for `http` / `https` listeners (default `false`). Changed **in place**.",
 			},
 			"health_check": schema.StringAttribute{
 				Computed:            true,
 				MarkdownDescription: "Health check applied to the targets (description).",
+				PlanModifiers:       []planmodifier.String{stringplanmodifier.UseStateForUnknown()},
 			},
 		},
 	}
@@ -149,6 +158,9 @@ func (r *lbListenerResource) Create(ctx context.Context, req resource.CreateRequ
 	if known(plan.CertificateID) {
 		body["certificate_id"] = plan.CertificateID.ValueString()
 	}
+	if known(plan.TargetGroupID) {
+		body["target_group_id"] = plan.TargetGroupID.ValueString()
+	}
 
 	var out loadBalancerEnvelope
 	if err := r.client.Post(ctx, "/load-balancers/"+lbID+"/listeners", body, &out); err != nil {
@@ -158,7 +170,7 @@ func (r *lbListenerResource) Create(ctx context.Context, req resource.CreateRequ
 					err.Error(), plan.Port.ValueInt64(), lbID, lbID))
 			return
 		}
-		resp.Diagnostics.AddError("Listener could not be created", err.Error())
+		resp.Diagnostics.AddError("Listener could not be created", targetGroupHint(err))
 		return
 	}
 
@@ -175,7 +187,7 @@ func (r *lbListenerResource) Create(ctx context.Context, req resource.CreateRequ
 		return
 	}
 	plan.ID = types.StringValue(joinID(lbID, strconv.FormatInt(found.ID, 10)))
-	applyListener(&plan, *found)
+	applyListener(&plan, *found, out.LoadBalancer)
 	resp.Diagnostics.Append(resp.State.Set(ctx, plan)...)
 }
 
@@ -198,7 +210,7 @@ func (r *lbListenerResource) Read(ctx context.Context, req resource.ReadRequest,
 	for _, l := range lb.Listeners {
 		if strconv.FormatInt(l.ID, 10) == parts[1] {
 			state.LoadBalancerID = types.StringValue(parts[0])
-			applyListener(&state, l)
+			applyListener(&state, l, lb)
 			resp.Diagnostics.Append(resp.State.Set(ctx, state)...)
 			return
 		}
@@ -206,11 +218,61 @@ func (r *lbListenerResource) Read(ctx context.Context, req resource.ReadRequest,
 	resp.State.RemoveResource(ctx) // deleted outside Terraform
 }
 
-// Update - every argument forces a replacement; nothing is updated in place.
+// Update - target_group_id, target_port, redirect_https and sticky change in place (PUT
+// /load-balancers/{id}/listeners/{listener_id}, API 1.22.0; only the changed fields, a null target_group_id
+// selects the default group and a null target_port the listener's port). Every other argument forces a
+// replacement.
 func (r *lbListenerResource) Update(ctx context.Context, req resource.UpdateRequest, resp *resource.UpdateResponse) {
-	var plan lbListenerModel
+	var plan, state lbListenerModel
 	resp.Diagnostics.Append(req.Plan.Get(ctx, &plan)...)
-	resp.Diagnostics.Append(resp.State.Set(ctx, plan)...)
+	resp.Diagnostics.Append(req.State.Get(ctx, &state)...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+	parts, err := splitID(state.ID.ValueString(), 2, "<load_balancer_id>/<listener_id>")
+	if err != nil {
+		resp.Diagnostics.AddError("Invalid ID", err.Error())
+		return
+	}
+
+	put := map[string]any{}
+	if !plan.TargetGroupID.Equal(state.TargetGroupID) {
+		put["target_group_id"] = refIDBody(plan.TargetGroupID)
+	}
+	if !plan.TargetPort.Equal(state.TargetPort) {
+		if known(plan.TargetPort) {
+			put["target_port"] = plan.TargetPort.ValueInt64()
+		} else {
+			put["target_port"] = nil
+		}
+	}
+	if !plan.RedirectHTTPS.Equal(state.RedirectHTTPS) {
+		put["redirect_https"] = plan.RedirectHTTPS.ValueBool()
+	}
+	if !plan.Sticky.Equal(state.Sticky) {
+		put["sticky"] = plan.Sticky.ValueBool()
+	}
+
+	var lb loadBalancerAPI
+	if len(put) > 0 {
+		var out loadBalancerEnvelope
+		if err := r.client.Put(ctx, "/load-balancers/"+parts[0]+"/listeners/"+parts[1], put, &out); err != nil {
+			resp.Diagnostics.AddError("Listener could not be updated", targetGroupHint(err))
+			return
+		}
+		lb = out.LoadBalancer
+	} else if lb, err = getLoadBalancer(ctx, r.client, parts[0]); err != nil {
+		resp.Diagnostics.AddError("Load balancer could not be read", err.Error())
+		return
+	}
+	for _, l := range lb.Listeners {
+		if strconv.FormatInt(l.ID, 10) == parts[1] {
+			applyListener(&plan, l, lb)
+			resp.Diagnostics.Append(resp.State.Set(ctx, plan)...)
+			return
+		}
+	}
+	resp.Diagnostics.AddError("Unexpected API response", "The updated listener is missing from the load balancer response.")
 }
 
 func (r *lbListenerResource) Delete(ctx context.Context, req resource.DeleteRequest, resp *resource.DeleteResponse) {
@@ -243,7 +305,9 @@ func (r *lbListenerResource) ImportState(ctx context.Context, req resource.Impor
 	resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("load_balancer_id"), parts[0])...)
 }
 
-func applyListener(m *lbListenerModel, l lbListenerAPI) {
+func applyListener(m *lbListenerModel, l lbListenerAPI, lb loadBalancerAPI) {
+	m.ListenerID = types.Int64Value(l.ID)
+	m.TargetGroupID = targetGroupRefValue(m.TargetGroupID, l.TargetGroupID, lb)
 	m.Protocol = types.StringValue(l.Protocol)
 	m.Port = types.Int64Value(l.Port)
 	m.TargetPort = int64PtrValue(l.TargetPort)
@@ -251,6 +315,14 @@ func applyListener(m *lbListenerModel, l lbListenerAPI) {
 	m.RedirectHTTPS = types.BoolValue(l.RedirectHTTPS)
 	m.Sticky = types.BoolValue(l.Sticky)
 	m.HealthCheck = types.StringValue(l.HealthCheck)
+}
+
+// targetGroupHint - an API error, with a hint when the target group reference is the problem.
+func targetGroupHint(err error) string {
+	if ErrorCode(err) == "invalid_target_group" {
+		return err.Error() + "\n\ntarget_group_id must be a target group of the same load balancer (tres_load_balancer_target_group.<name>.target_group_id). Leave it out for the default target group."
+	}
+	return err.Error()
 }
 
 var (

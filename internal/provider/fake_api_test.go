@@ -1058,6 +1058,16 @@ func (f *fakeAPI) handleLoadBalancers(w http.ResponseWriter, r *http.Request, se
 		f.addTarget(w, lb, body)
 	case len(seg) == 3 && r.Method == http.MethodPost && seg[2] == "certificates":
 		f.addCertificate(w, lb, body)
+	case len(seg) == 3 && r.Method == http.MethodPost && seg[2] == "target-groups":
+		f.createTargetGroup(w, lb, body)
+	case len(seg) == 3 && r.Method == http.MethodPost && seg[2] == "rules":
+		f.createRule(w, lb, body)
+	case len(seg) == 4 && r.Method == http.MethodPut && seg[2] == "listeners":
+		f.updateListener(w, lb, seg[3], body)
+	case len(seg) == 4 && r.Method == http.MethodPut && seg[2] == "target-groups":
+		f.updateTargetGroup(w, lb, seg[3], body)
+	case len(seg) == 4 && r.Method == http.MethodPut && seg[2] == "rules":
+		f.updateRule(w, lb, seg[3], body)
 	case len(seg) == 4 && r.Method == http.MethodDelete:
 		f.removeLBItem(w, lb, seg[2], seg[3])
 	default:
@@ -1096,9 +1106,11 @@ func (f *fakeAPI) createLoadBalancer(w http.ResponseWriter, body map[string]any)
 		MonthlyPrice: &price, Currency: "USD", TrafficTb: &traffic, ProjectID: projectID, FirewallID: firewallID, Created: "2026-12-22T10:00:00+03:00",
 		Listeners: []lbListenerAPI{}, Targets: []lbTargetAPI{}, Certificates: []lbCertificateAPI{},
 	}}
+	// Like API 1.22.0: every load balancer has a default target group.
+	lb.api.TargetGroups = []lbTargetGroupAPI{{ID: f.newID(), Name: "default", IsDefault: true, HealthMode: "inherit", Created: "2026-12-22T10:00:00+03:00"}}
 	// Like the API: without an explicit "listeners" list a default http:80 listener is created.
 	if _, given := body["listeners"]; !given {
-		lb.api.Listeners = append(lb.api.Listeners, lbListenerAPI{ID: f.nextInt(), Protocol: "http", Port: 80, HealthCheck: "TCP · 5s · rise 2/fall 3"})
+		lb.api.Listeners = append(lb.api.Listeners, lbListenerAPI{ID: f.nextInt(), Protocol: "http", Port: 80, HealthCheck: "TCP · 5s · rise 2/fall 3", TargetGroupID: lb.api.defaultTargetGroupID()})
 	}
 	if ts, _ := body["targets"].([]any); len(ts) > 0 {
 		f.writeErr(w, http.StatusUnprocessableEntity, "validation_failed", "The fake API does not support initial targets.")
@@ -1127,6 +1139,10 @@ func (f *fakeAPI) addListener(w http.ResponseWriter, lb *fakeLB, body map[string
 			return
 		}
 	}
+	group, ok := f.lbGroup(w, lb, body)
+	if !ok {
+		return
+	}
 	for _, l := range lb.api.Listeners {
 		if l.Port == port {
 			f.writeErr(w, http.StatusConflict, "listener_port_conflict", fmt.Sprintf("A listener on port %d already exists on this load balancer.", port))
@@ -1134,7 +1150,7 @@ func (f *fakeAPI) addListener(w http.ResponseWriter, lb *fakeLB, body map[string
 		}
 	}
 	l := lbListenerAPI{ID: f.nextInt(), Protocol: proto, Port: port, TLSCertificate: cert,
-		RedirectHTTPS: boolean(body, "redirect_https"), Sticky: boolean(body, "sticky"), HealthCheck: "TCP · 5s · rise 2/fall 3"}
+		RedirectHTTPS: boolean(body, "redirect_https"), Sticky: boolean(body, "sticky"), HealthCheck: "TCP · 5s · rise 2/fall 3", TargetGroupID: group}
 	if tp, ok := num(body, "target_port"); ok {
 		l.TargetPort = &tp
 	}
@@ -1157,16 +1173,31 @@ func (f *fakeAPI) addTarget(w http.ResponseWriter, lb *fakeLB, body map[string]a
 		f.writeErr(w, http.StatusUnprocessableEntity, "invalid_target", "Target server not found: it must be a server of your account.")
 		return
 	}
-	if lb.maxTargets > 0 && int64(len(lb.api.Targets))+1 > lb.maxTargets {
+	group, ok := f.lbGroup(w, lb, body)
+	if !ok {
+		return
+	}
+	var port *int64
+	if v, ok := num(body, "port"); ok {
+		port = &v
+	}
+	// Like API 1.22.0: the same target and port twice in one group is refused, and the plan's limit counts
+	// distinct servers / IP addresses (the same server in another group or on another port is free).
+	distinct := map[string]bool{}
+	for _, t := range lb.api.Targets {
+		distinct[t.Type+"|"+t.Target] = true
+		if group != "" && t.Type == kind && t.Target == ref && t.TargetGroupID == group && samePort(t.Port, port) {
+			f.writeErr(w, http.StatusConflict, "duplicate_target", "This target is already in the target group with the same port.")
+			return
+		}
+	}
+	if lb.maxTargets > 0 && !distinct[kind+"|"+ref] && int64(len(distinct))+1 > lb.maxTargets {
 		f.writeErr(w, http.StatusUnprocessableEntity, "target_limit_reached", fmt.Sprintf("This plan supports at most %d targets.", lb.maxTargets))
 		return
 	}
-	t := lbTargetAPI{ID: f.nextInt(), Type: kind, Target: ref, Weight: 1}
+	t := lbTargetAPI{ID: f.nextInt(), Type: kind, Target: ref, Weight: 1, Port: port, TargetGroupID: group}
 	if v, ok := num(body, "weight"); ok && v > 0 {
 		t.Weight = v
-	}
-	if v, ok := num(body, "port"); ok {
-		t.Port = &v
 	}
 	lb.api.Targets = append(lb.api.Targets, t)
 	f.write(w, http.StatusCreated, map[string]any{"load_balancer": lb.api})
@@ -1204,6 +1235,47 @@ func (f *fakeAPI) removeLBItem(w http.ResponseWriter, lb *fakeLB, kind, id strin
 				return
 			}
 		}
+	case "target-groups":
+		for i, g := range lb.api.TargetGroups {
+			if g.ID != id {
+				continue
+			}
+			if g.IsDefault {
+				f.writeErr(w, http.StatusConflict, "default_target_group", "The default target group cannot be deleted.")
+				return
+			}
+			for _, l := range lb.api.Listeners {
+				used := l.TargetGroupID == id
+				for _, r := range l.Rules {
+					used = used || r.TargetGroupID == id
+				}
+				if used {
+					f.writeErr(w, http.StatusConflict, "target_group_in_use", "A listener or rule sends traffic to this target group.")
+					return
+				}
+			}
+			kept := lb.api.Targets[:0]
+			for _, t := range lb.api.Targets { // the group's targets go with it
+				if t.TargetGroupID != id {
+					kept = append(kept, t)
+				}
+			}
+			lb.api.Targets = kept
+			lb.api.TargetGroups = append(lb.api.TargetGroups[:i], lb.api.TargetGroups[i+1:]...)
+			f.noContent(w)
+			return
+		}
+	case "rules":
+		for li := range lb.api.Listeners {
+			l := &lb.api.Listeners[li]
+			for i, r := range l.Rules {
+				if r.ID == id {
+					l.Rules = append(l.Rules[:i], l.Rules[i+1:]...)
+					f.noContent(w)
+					return
+				}
+			}
+		}
 	case "certificates":
 		for i, c := range lb.api.Certificates {
 			if c.ID == id {
@@ -1222,12 +1294,376 @@ func (f *fakeAPI) removeLBItem(w http.ResponseWriter, lb *fakeLB, kind, id strin
 	f.notFound(w)
 }
 
+// ---- load balancer target groups and rules (API 1.22.0) ------------------------------------------
+
+func samePort(a, b *int64) bool {
+	if a == nil || b == nil {
+		return a == nil && b == nil
+	}
+	return *a == *b
+}
+
+// lbGroup - the target group a request names (left out, null or "" = the default group); false after a
+// 422 for a group of another load balancer. "" for a load balancer of an older API (no groups).
+func (f *fakeAPI) lbGroup(w http.ResponseWriter, lb *fakeLB, body map[string]any) (string, bool) {
+	ref, _ := body["target_group_id"].(string)
+	if ref == "" {
+		return lb.api.defaultTargetGroupID(), true
+	}
+	for _, g := range lb.api.TargetGroups {
+		if strings.EqualFold(g.ID, ref) {
+			return g.ID, true
+		}
+	}
+	f.writeErr(w, http.StatusUnprocessableEntity, "invalid_target_group", "target_group_id is not a target group of this load balancer.")
+	return "", false
+}
+
+func (f *fakeAPI) listenerIndex(lb *fakeLB, id string) int {
+	for i, l := range lb.api.Listeners {
+		if strconv.FormatInt(l.ID, 10) == id {
+			return i
+		}
+	}
+	return -1
+}
+
+func (f *fakeAPI) updateListener(w http.ResponseWriter, lb *fakeLB, id string, body map[string]any) {
+	i := f.listenerIndex(lb, id)
+	if i < 0 {
+		f.notFound(w)
+		return
+	}
+	if len(body) == 0 {
+		f.writeErr(w, http.StatusUnprocessableEntity, "nothing_to_update", "Nothing to update.")
+		return
+	}
+	l := &lb.api.Listeners[i]
+	if _, set := body["target_group_id"]; set {
+		group, ok := f.lbGroup(w, lb, body)
+		if !ok {
+			return
+		}
+		l.TargetGroupID = group
+	}
+	if v, set := body["target_port"]; set {
+		if v == nil {
+			l.TargetPort = nil
+		} else {
+			tp, _ := num(body, "target_port")
+			l.TargetPort = &tp
+		}
+	}
+	if _, set := body["redirect_https"]; set {
+		l.RedirectHTTPS = boolean(body, "redirect_https")
+	}
+	if _, set := body["sticky"]; set {
+		l.Sticky = boolean(body, "sticky")
+	}
+	f.write(w, http.StatusOK, map[string]any{"load_balancer": lb.api})
+}
+
+func (f *fakeAPI) groupIndex(lb *fakeLB, id string) int {
+	for i, g := range lb.api.TargetGroups {
+		if g.ID == id {
+			return i
+		}
+	}
+	return -1
+}
+
+// groupSettings - name, port and health check of a group, like the API (health_path and health_expect
+// only together with health_mode; an http check without a path checks "/"). False after an error.
+func (f *fakeAPI) groupSettings(w http.ResponseWriter, lb *fakeLB, g *lbTargetGroupAPI, body map[string]any, creating bool) bool {
+	if _, set := body["name"]; set || creating {
+		name := strings.TrimSpace(str(body, "name"))
+		if name == "" || len([]rune(name)) > 60 {
+			f.writeErr(w, http.StatusUnprocessableEntity, "invalid_target_group_name", "Name: 1-60 characters.")
+			return false
+		}
+		for _, o := range lb.api.TargetGroups {
+			if o.ID != g.ID && strings.EqualFold(o.Name, name) {
+				f.writeErr(w, http.StatusConflict, "target_group_name_taken", "Another target group has this name.")
+				return false
+			}
+		}
+		g.Name = name
+	}
+	if v, set := body["port"]; set || creating {
+		if v == nil {
+			g.Port = nil
+		} else {
+			p, _ := num(body, "port")
+			if p < 1 || p > 65535 {
+				f.writeErr(w, http.StatusUnprocessableEntity, "invalid_port", "Port: 1-65535.")
+				return false
+			}
+			g.Port = &p
+		}
+	}
+	if _, set := body["health_mode"]; set || creating {
+		mode := str(body, "health_mode")
+		switch mode {
+		case "", "inherit":
+			mode = "inherit"
+		case "tcp", "http", "none":
+		default:
+			f.writeErr(w, http.StatusUnprocessableEntity, "validation_failed", "health_mode: inherit, tcp, http or none.")
+			return false
+		}
+		g.HealthMode, g.HealthPath, g.HealthExpect = mode, nil, nil
+		if mode == "http" {
+			hp := strings.TrimSpace(str(body, "health_path"))
+			if hp == "" {
+				hp = "/"
+			}
+			g.HealthPath = &hp
+			if he := strings.TrimSpace(str(body, "health_expect")); he != "" {
+				g.HealthExpect = &he
+			}
+		}
+	}
+	return true
+}
+
+func (f *fakeAPI) createTargetGroup(w http.ResponseWriter, lb *fakeLB, body map[string]any) {
+	g := lbTargetGroupAPI{ID: f.newID(), Created: "2026-12-29T10:00:00+03:00"}
+	if !f.groupSettings(w, lb, &g, body, true) {
+		return
+	}
+	lb.api.TargetGroups = append(lb.api.TargetGroups, g)
+	f.write(w, http.StatusCreated, map[string]any{"target_group": g})
+}
+
+func (f *fakeAPI) updateTargetGroup(w http.ResponseWriter, lb *fakeLB, id string, body map[string]any) {
+	i := f.groupIndex(lb, id)
+	if i < 0 {
+		f.notFound(w)
+		return
+	}
+	if len(body) == 0 {
+		f.writeErr(w, http.StatusUnprocessableEntity, "nothing_to_update", "Nothing to update.")
+		return
+	}
+	g := lb.api.TargetGroups[i]
+	if !f.groupSettings(w, lb, &g, body, false) {
+		return
+	}
+	lb.api.TargetGroups[i] = g
+	f.write(w, http.StatusOK, map[string]any{"target_group": g})
+}
+
+// ruleMatch - host and path as the API stores them (lower-case host without a trailing dot; "/" = no
+// path), or an error code.
+func ruleMatch(l lbListenerAPI, hostV, pathV any) (*string, *string, string) {
+	h, _ := hostV.(string)
+	h = strings.TrimSuffix(strings.ToLower(strings.TrimSpace(h)), ".")
+	p, _ := pathV.(string)
+	p = strings.TrimSpace(p)
+	if p == "/" {
+		p = ""
+	}
+	isHTTP := l.Protocol == "http" || l.Protocol == "https"
+	switch {
+	case h != "" && !lbRuleHostRe.MatchString(h):
+		return nil, nil, "invalid_rule_host"
+	case p != "" && !isHTTP:
+		return nil, nil, "path_not_supported"
+	case p != "" && !lbRulePathRe.MatchString(p):
+		return nil, nil, "invalid_rule_path"
+	case h == "" && (p == "" || !isHTTP):
+		return nil, nil, "invalid_rule"
+	}
+	var hp, pp *string
+	if h != "" {
+		hp = &h
+	}
+	if p != "" {
+		pp = &p
+	}
+	return hp, pp, ""
+}
+
+func sortRules(l *lbListenerAPI) {
+	sort.SliceStable(l.Rules, func(i, j int) bool { return l.Rules[i].Priority < l.Rules[j].Priority })
+}
+
+func ruleDuplicate(l lbListenerAPI, host, path *string, except string) bool {
+	val := func(p *string) string {
+		if p == nil {
+			return ""
+		}
+		return *p
+	}
+	for _, r := range l.Rules {
+		if r.ID != except && val(r.Host) == val(host) && val(r.Path) == val(path) {
+			return true
+		}
+	}
+	return false
+}
+
+func (f *fakeAPI) createRule(w http.ResponseWriter, lb *fakeLB, body map[string]any) {
+	lid, _ := num(body, "listener_id")
+	li := f.listenerIndex(lb, strconv.FormatInt(lid, 10))
+	if li < 0 {
+		f.writeErr(w, http.StatusUnprocessableEntity, "invalid_listener", "listener_id must be a listener of this load balancer.")
+		return
+	}
+	l := &lb.api.Listeners[li]
+	group, ok := f.lbGroup(w, lb, body)
+	if !ok {
+		return
+	}
+	host, path, code := ruleMatch(*l, body["host"], body["path"])
+	if code != "" {
+		f.writeErr(w, http.StatusUnprocessableEntity, code, "Invalid rule ("+code+").")
+		return
+	}
+	if ruleDuplicate(*l, host, path, "") {
+		f.writeErr(w, http.StatusConflict, "duplicate_rule", "The listener already has a rule for this host and path.")
+		return
+	}
+	prio, given := num(body, "priority")
+	if !given {
+		prio = 0
+		for _, r := range l.Rules {
+			prio = max(prio, r.Priority)
+		}
+		prio = min(prio+10, 10000)
+	}
+	rule := lbRuleAPI{ID: f.newID(), ListenerID: l.ID, TargetGroupID: group, Priority: prio, Host: host, Path: path, Created: "2026-12-29T10:00:00+03:00"}
+	l.Rules = append(l.Rules, rule)
+	sortRules(l)
+	f.write(w, http.StatusCreated, map[string]any{"rule": rule})
+}
+
+func (f *fakeAPI) updateRule(w http.ResponseWriter, lb *fakeLB, id string, body map[string]any) {
+	for li := range lb.api.Listeners {
+		l := &lb.api.Listeners[li]
+		for i := range l.Rules {
+			if l.Rules[i].ID != id {
+				continue
+			}
+			if len(body) == 0 {
+				f.writeErr(w, http.StatusUnprocessableEntity, "nothing_to_update", "Nothing to update.")
+				return
+			}
+			rule := l.Rules[i]
+			hostV, pathV := any(nil), any(nil)
+			if rule.Host != nil {
+				hostV = *rule.Host
+			}
+			if rule.Path != nil {
+				pathV = *rule.Path
+			}
+			if v, set := body["host"]; set {
+				hostV = v
+			}
+			if v, set := body["path"]; set {
+				pathV = v
+			}
+			host, path, code := ruleMatch(*l, hostV, pathV)
+			if code != "" {
+				f.writeErr(w, http.StatusUnprocessableEntity, code, "Invalid rule ("+code+").")
+				return
+			}
+			if ruleDuplicate(*l, host, path, rule.ID) {
+				f.writeErr(w, http.StatusConflict, "duplicate_rule", "The listener already has a rule for this host and path.")
+				return
+			}
+			if _, set := body["target_group_id"]; set {
+				group, ok := f.lbGroup(w, lb, body)
+				if !ok {
+					return
+				}
+				rule.TargetGroupID = group
+			}
+			if p, set := num(body, "priority"); set {
+				rule.Priority = p
+			}
+			rule.Host, rule.Path = host, path
+			l.Rules[i] = rule
+			sortRules(l)
+			f.write(w, http.StatusOK, map[string]any{"rule": rule})
+			return
+		}
+	}
+	f.notFound(w)
+}
+
+// lbMoveListenerOutside - a listener's target group changed outside Terraform (panel / API).
+func (f *fakeAPI) lbMoveListenerOutside(port int64, group string) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	for _, lb := range f.lbs {
+		for i := range lb.api.Listeners {
+			if lb.api.Listeners[i].Port == port {
+				lb.api.Listeners[i].TargetGroupID = group
+			}
+		}
+	}
+}
+
+// lbAddRuleOutside - a rule created outside Terraform on the listener with this port.
+func (f *fakeAPI) lbAddRuleOutside(port int64, host, group string) string {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	for _, lb := range f.lbs {
+		for i := range lb.api.Listeners {
+			l := &lb.api.Listeners[i]
+			if l.Port == port {
+				h := host
+				r := lbRuleAPI{ID: f.newID(), ListenerID: l.ID, TargetGroupID: group, Priority: 9000, Host: &h}
+				l.Rules = append(l.Rules, r)
+				return r.ID
+			}
+		}
+	}
+	f.t.Fatalf("fake API: no listener on port %d", port)
+	return ""
+}
+
+// lbRemoveRuleOutside - a rule deleted outside Terraform.
+func (f *fakeAPI) lbRemoveRuleOutside(id string) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	for _, lb := range f.lbs {
+		for li := range lb.api.Listeners {
+			l := &lb.api.Listeners[li]
+			for i := range l.Rules {
+				if l.Rules[i].ID == id {
+					l.Rules = append(l.Rules[:i], l.Rules[i+1:]...)
+					return
+				}
+			}
+		}
+	}
+}
+
+// lbGroupID - the id of the target group with this name.
+func (f *fakeAPI) lbGroupID(name string) string {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	for _, lb := range f.lbs {
+		for _, g := range lb.api.TargetGroups {
+			if g.Name == name {
+				return g.ID
+			}
+		}
+	}
+	f.t.Fatalf("fake API: no target group named %q", name)
+	return ""
+}
+
 // ---- firewalls ----------------------------------------------------------------------------------
 
 func (f *fakeAPI) handleFirewalls(w http.ResponseWriter, r *http.Request, seg []string, body map[string]any) {
 	if len(seg) == 1 && r.Method == http.MethodPost {
 		fw := &firewallAPI{ID: f.newID()}
-		f.writeFirewall(fw, body)
+		if !f.writeFirewall(w, fw, body) {
+			return
+		}
 		f.firewalls[fw.ID] = fw
 		f.write(w, http.StatusCreated, map[string]any{"firewall": f.firewallView(fw)})
 		return
@@ -1245,7 +1681,9 @@ func (f *fakeAPI) handleFirewalls(w http.ResponseWriter, r *http.Request, seg []
 	case http.MethodGet:
 		f.write(w, http.StatusOK, map[string]any{"firewall": f.firewallView(fw)})
 	case http.MethodPut:
-		f.writeFirewall(fw, body)
+		if !f.writeFirewall(w, fw, body) {
+			return
+		}
 		f.write(w, http.StatusOK, map[string]any{"firewall": f.firewallView(fw)})
 	case http.MethodDelete:
 		// Servers and load balancers using the firewall lose it (the API detaches them).
@@ -1267,11 +1705,22 @@ func (f *fakeAPI) handleFirewalls(w http.ResponseWriter, r *http.Request, seg []
 }
 
 // writeFirewall - name, description and the rules as the API stores them: defaults filled in, tcp / udp
-// rules without a port dropped, ordered by priority.
-func (f *fakeAPI) writeFirewall(fw *firewallAPI, body map[string]any) {
+// rules without a port dropped, ordered by priority. Like the API, a priority that is sent must be 1-9999
+// (null or left out = 10, 20, 30, … by position); otherwise 422 validation_failed and nothing changes.
+func (f *fakeAPI) writeFirewall(w http.ResponseWriter, fw *firewallAPI, body map[string]any) bool {
+	rules, _ := body["rules"].([]any)
+	for i, x := range rules {
+		m, _ := x.(map[string]any)
+		if raw, sent := m["priority"]; sent && raw != nil {
+			if v, ok := num(m, "priority"); !ok || v < 1 || v > 9999 {
+				field := fmt.Sprintf("rules.%d.priority", i)
+				f.writeErrDetails(w, http.StatusUnprocessableEntity, "validation_failed", field+" en az 1 olmalıdır.", map[string]any{field: []string{field + " en az 1 olmalıdır."}})
+				return false
+			}
+		}
+	}
 	fw.Name, fw.Description = str(body, "name"), str(body, "description")
 	fw.RuleSet = []firewallRuleAPI{}
-	rules, _ := body["rules"].([]any)
 	for i, x := range rules {
 		m, _ := x.(map[string]any)
 		rl := firewallRuleAPI{Action: "allow", Protocol: "tcp", Port: strings.TrimSpace(str(m, "port")), Source: strings.TrimSpace(str(m, "source"))}
@@ -1296,6 +1745,7 @@ func (f *fakeAPI) writeFirewall(fw *firewallAPI, body map[string]any) {
 		fw.RuleSet = append(fw.RuleSet, rl)
 	}
 	sort.SliceStable(fw.RuleSet, func(i, j int) bool { return fw.RuleSet[i].Priority < fw.RuleSet[j].Priority })
+	return true
 }
 
 // firewallView - the firewall detail: where it is applied (servers, load balancers) in creation order.

@@ -3,13 +3,13 @@
 page_title: "tres_load_balancer Resource - terraform-provider-tres"
 subcategory: ""
 description: |-
-  A load balancer - a managed, dual-stack (IPv4 + IPv6) L4/L7 load balancer at a flat monthly price. Add listeners (tres_load_balancer_listener), backends (tres_load_balancer_target) and TLS certificates (tres_load_balancer_certificate) as separate resources. name and a configured firewall_id are updated in place; changing the type, the location (another region) or the algorithm forces a new load balancer (with a new IP address). terraform apply waits until it is active.
+  A load balancer - a managed, dual-stack (IPv4 + IPv6) L4/L7 load balancer at a flat monthly price. Add listeners (tres_load_balancer_listener), backends (tres_load_balancer_target), TLS certificates (tres_load_balancer_certificate) and, to send listeners or domains to different backends, target groups (tres_load_balancer_target_group) and rules (tres_load_balancer_rule) as separate resources. name and a configured firewall_id are updated in place; changing the type, the location (another region) or the algorithm forces a new load balancer (with a new IP address). terraform apply waits until it is active.
   Firewall. Only the listener ports of a load balancer are ever reachable - every other port is always closed. Without a firewall the listener ports are open to everyone. With a tres_firewall, its rules decide who may reach the listeners; they are applied to the listener ports only, in priority order: an allow rule for tcp opens the listener ports within its port (or range) to its source, an allow rule for any opens every listener port to its source, allow icmp permits ping, udp rules are ignored (load balancers listen on TCP) and deny rules apply as they are. Unlike on a server, traffic that matches no rule is denied.
 ---
 
 # tres_load_balancer (Resource)
 
-A **load balancer** - a managed, dual-stack (IPv4 + IPv6) L4/L7 load balancer at a flat monthly price. Add listeners (`tres_load_balancer_listener`), backends (`tres_load_balancer_target`) and TLS certificates (`tres_load_balancer_certificate`) as separate resources. `name` and a configured `firewall_id` are updated **in place**; changing the type, the location (another region) or the algorithm forces a new load balancer (with a new IP address). `terraform apply` waits until it is `active`.
+A **load balancer** - a managed, dual-stack (IPv4 + IPv6) L4/L7 load balancer at a flat monthly price. Add listeners (`tres_load_balancer_listener`), backends (`tres_load_balancer_target`), TLS certificates (`tres_load_balancer_certificate`) and, to send listeners or domains to different backends, target groups (`tres_load_balancer_target_group`) and rules (`tres_load_balancer_rule`) as separate resources. `name` and a configured `firewall_id` are updated **in place**; changing the type, the location (another region) or the algorithm forces a new load balancer (with a new IP address). `terraform apply` waits until it is `active`.
 
 **Firewall.** Only the listener ports of a load balancer are ever reachable - every other port is always closed. Without a firewall the listener ports are open to everyone. With a `tres_firewall`, its rules decide who may reach the listeners; they are applied to the listener ports only, in priority order: an `allow` rule for `tcp` opens the listener ports within its `port` (or range) to its `source`, an `allow` rule for `any` opens every listener port to its `source`, `allow` `icmp` permits ping, `udp` rules are ignored (load balancers listen on TCP) and `deny` rules apply as they are. Unlike on a server, traffic that matches no rule is **denied**.
 
@@ -70,6 +70,7 @@ output "lb_ipv6" {
 
 - `created` (String) Creation timestamp.
 - `currency` (String) Currency.
+- `default_target_group_id` (String) ID of the load balancer's **default target group**: listeners, targets and rules without `target_group_id` belong to it. It cannot be deleted. Null before version 1.22.0 of the Tres API.
 - `id` (String) Load balancer ID (uuid).
 - `ipv4_address` (String) Public IPv4 address - point your DNS here.
 - `ipv6_address` (String) Public IPv6 address.

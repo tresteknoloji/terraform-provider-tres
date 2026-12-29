@@ -14,9 +14,11 @@ API (`/api/v1`, Bearer token).
 | resource | `tres_volume` | Block volume - independent disk (`size_gb` grows in place) |
 | resource | `tres_volume_attachment` | Attaches a volume to a server (hot-plug; detach on destroy) |
 | resource | `tres_load_balancer` | Managed load balancer (IPv4 + IPv6, flat monthly price; `firewall_id` for the listener ports) |
-| resource | `tres_load_balancer_listener` | Listener - `tcp` / `http` / `https` port of a load balancer |
-| resource | `tres_load_balancer_target` | Target - one of your servers or an IP address |
-| resource | `tres_load_balancer_certificate` | TLS certificate for `https` listeners |
+| resource | `tres_load_balancer_listener` | Listener - `tcp` / `http` / `https` port of a load balancer, sending its traffic to a target group |
+| resource | `tres_load_balancer_target` | Target - one of your servers or an IP address, in a target group |
+| resource | `tres_load_balancer_certificate` | TLS certificate for `https` listeners (all certificates of a load balancer are offered by SNI) |
+| resource | `tres_load_balancer_target_group` | Target group - a set of targets with its own port and health check (one listener per service, or several services on one port) |
+| resource | `tres_load_balancer_rule` | Rule - sends a domain (HTTP `Host` or TLS SNI) and / or a path prefix on a listener to another target group |
 | resource | `tres_ssh_key` | SSH key |
 | resource | `tres_floating_ip` | Portable IP (attach with `server`, reverse DNS via `rdns`) |
 | resource | `tres_firewall` | Firewall group (`rule` list; applied with `firewall_id` on servers and load balancers) |
@@ -77,7 +79,9 @@ resource "tres_server" "web" {
 | every other `tres_server` argument | Forces replacement |
 | `tres_volume.size_gb` | In place - grows only |
 | `tres_load_balancer.name` / `firewall_id` | In place (`firewall_id` as on a server) |
-| other `tres_load_balancer` arguments, its listeners / targets / certificates | A change replaces the object |
+| `tres_load_balancer_listener.target_group_id` / `target_port` / `redirect_https` / `sticky` | In place |
+| `tres_load_balancer_target_group` (all but `load_balancer_id`), `tres_load_balancer_rule.target_group_id` / `host` / `path` / `priority` | In place |
+| other `tres_load_balancer` arguments, other listener arguments, targets, certificates | A change replaces the object |
 | `tres_network_attachment` (any argument) | Detach + attach again |
 | a configured `project_id` | Forces replacement (resources cannot move between projects) |
 
@@ -173,6 +177,14 @@ provider "aws" {
 - `tres_load_balancer`: listeners, targets and certificates are separate resources; the load balancer
   is created without the default listener. A certificate in use by an `https` listener cannot be
   deleted - Terraform removes the listener first.
+- Target groups and rules (Tres API 1.22.0): every load balancer has a default target group
+  (`default_target_group_id`); listeners, targets and rules without `target_group_id` use it, so
+  configurations written for older versions keep working unchanged. Give each service its own
+  `tres_load_balancer_target_group` (with `port` when the service listens on another port than the
+  listener) and point listeners (`target_group_id`) and rules (`tres_load_balancer_rule`, by domain or
+  path) at it. The plan's target limit counts distinct servers and IP addresses. Add
+  `lifecycle { create_before_destroy = true }` to target groups so that removing a group and pointing
+  its listeners or rules elsewhere works in one apply.
 - Rate limits: HTTP 429 is retried after `Retry-After`. A server suspended by Tres is readable, but
   changes are refused with `server_suspended` (contact support).
 - Busy resources: HTTP 409 `volume_busy` / `network_busy` (a volume or a private network attachment

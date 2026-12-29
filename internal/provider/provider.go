@@ -97,6 +97,8 @@ func (p *tresProvider) Resources(_ context.Context) []func() resource.Resource {
 		NewLoadBalancerListenerResource,
 		NewLoadBalancerTargetResource,
 		NewLoadBalancerCertificateResource,
+		NewLoadBalancerTargetGroupResource,
+		NewLoadBalancerRuleResource,
 	}
 }
 

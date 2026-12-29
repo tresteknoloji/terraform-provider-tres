@@ -36,17 +36,28 @@ type loadBalancerDSModel struct {
 	Listeners    types.List    `tfsdk:"listeners"`
 	Targets      types.List    `tfsdk:"targets"`
 	Certificates types.List    `tfsdk:"certificates"`
+	DefaultGroup types.String  `tfsdk:"default_target_group_id"`
+	TargetGroups types.List    `tfsdk:"target_groups"`
+	Rules        types.List    `tfsdk:"rules"`
 }
 
 var (
 	lbListenerObjType = types.ObjectType{AttrTypes: map[string]attr.Type{
 		"id": types.StringType, "listener_id": types.Int64Type, "protocol": types.StringType, "port": types.Int64Type,
 		"target_port": types.Int64Type, "certificate_id": types.StringType, "redirect_https": types.BoolType,
-		"sticky": types.BoolType, "health_check": types.StringType,
+		"sticky": types.BoolType, "health_check": types.StringType, "target_group_id": types.StringType,
 	}}
 	lbTargetObjType = types.ObjectType{AttrTypes: map[string]attr.Type{
 		"id": types.StringType, "target_id": types.Int64Type, "type": types.StringType, "target": types.StringType,
-		"port": types.Int64Type, "weight": types.Int64Type,
+		"port": types.Int64Type, "weight": types.Int64Type, "target_group_id": types.StringType,
+	}}
+	lbTargetGroupObjType = types.ObjectType{AttrTypes: map[string]attr.Type{
+		"id": types.StringType, "target_group_id": types.StringType, "name": types.StringType, "is_default": types.BoolType,
+		"port": types.Int64Type, "health_mode": types.StringType, "health_path": types.StringType, "health_expect": types.StringType,
+	}}
+	lbRuleObjType = types.ObjectType{AttrTypes: map[string]attr.Type{
+		"id": types.StringType, "rule_id": types.StringType, "listener_id": types.Int64Type, "priority": types.Int64Type,
+		"host": types.StringType, "path": types.StringType, "target_group_id": types.StringType,
 	}}
 	lbCertificateObjType = types.ObjectType{AttrTypes: map[string]attr.Type{
 		"id": types.StringType, "certificate_id": types.StringType, "name": types.StringType,
@@ -60,7 +71,7 @@ func (d *loadBalancerDataSource) Metadata(_ context.Context, req datasource.Meta
 
 func (d *loadBalancerDataSource) Schema(_ context.Context, _ datasource.SchemaRequest, resp *datasource.SchemaResponse) {
 	resp.Schema = schema.Schema{
-		MarkdownDescription: "Reads an existing **load balancer** by its ID, with its listeners, targets and certificates - to reference one, or to find the IDs for `terraform import` of its sub-resources.",
+		MarkdownDescription: "Reads an existing **load balancer** by its ID, with its listeners, targets, certificates, target groups and rules - to reference one, or to find the IDs for `terraform import` of its sub-resources.",
 		Attributes: map[string]schema.Attribute{
 			"id":                 schema.StringAttribute{Required: true, MarkdownDescription: "Load balancer ID (uuid)."},
 			"name":               schema.StringAttribute{Computed: true, MarkdownDescription: "Display name."},
@@ -80,27 +91,29 @@ func (d *loadBalancerDataSource) Schema(_ context.Context, _ datasource.SchemaRe
 				Computed:            true,
 				MarkdownDescription: "Listeners. `id` is the `terraform import` ID of `tres_load_balancer_listener`.",
 				NestedObject: schema.NestedAttributeObject{Attributes: map[string]schema.Attribute{
-					"id":             schema.StringAttribute{Computed: true, MarkdownDescription: "`<load_balancer_id>/<listener_id>`."},
-					"listener_id":    schema.Int64Attribute{Computed: true, MarkdownDescription: "Listener ID."},
-					"protocol":       schema.StringAttribute{Computed: true, MarkdownDescription: "`tcp`, `http` or `https`."},
-					"port":           schema.Int64Attribute{Computed: true, MarkdownDescription: "Public port."},
-					"target_port":    schema.Int64Attribute{Computed: true, MarkdownDescription: "Port on the targets (null = same as `port`)."},
-					"certificate_id": schema.StringAttribute{Computed: true, MarkdownDescription: "TLS certificate (https)."},
-					"redirect_https": schema.BoolAttribute{Computed: true, MarkdownDescription: "HTTP → HTTPS redirect."},
-					"sticky":         schema.BoolAttribute{Computed: true, MarkdownDescription: "Cookie stickiness."},
-					"health_check":   schema.StringAttribute{Computed: true, MarkdownDescription: "Health check (description)."},
+					"id":              schema.StringAttribute{Computed: true, MarkdownDescription: "`<load_balancer_id>/<listener_id>`."},
+					"listener_id":     schema.Int64Attribute{Computed: true, MarkdownDescription: "Listener ID."},
+					"protocol":        schema.StringAttribute{Computed: true, MarkdownDescription: "`tcp`, `http` or `https`."},
+					"port":            schema.Int64Attribute{Computed: true, MarkdownDescription: "Public port."},
+					"target_port":     schema.Int64Attribute{Computed: true, MarkdownDescription: "Port on the targets (null = same as `port`)."},
+					"certificate_id":  schema.StringAttribute{Computed: true, MarkdownDescription: "TLS certificate (https)."},
+					"redirect_https":  schema.BoolAttribute{Computed: true, MarkdownDescription: "HTTP → HTTPS redirect."},
+					"sticky":          schema.BoolAttribute{Computed: true, MarkdownDescription: "Cookie stickiness."},
+					"health_check":    schema.StringAttribute{Computed: true, MarkdownDescription: "Health check (description)."},
+					"target_group_id": schema.StringAttribute{Computed: true, MarkdownDescription: "Target group that gets the traffic no rule matches (null before version 1.22.0 of the Tres API)."},
 				}},
 			},
 			"targets": schema.ListNestedAttribute{
 				Computed:            true,
 				MarkdownDescription: "Targets. `id` is the `terraform import` ID of `tres_load_balancer_target`.",
 				NestedObject: schema.NestedAttributeObject{Attributes: map[string]schema.Attribute{
-					"id":        schema.StringAttribute{Computed: true, MarkdownDescription: "`<load_balancer_id>/<target_id>`."},
-					"target_id": schema.Int64Attribute{Computed: true, MarkdownDescription: "Target ID."},
-					"type":      schema.StringAttribute{Computed: true, MarkdownDescription: "`server` or `ip`."},
-					"target":    schema.StringAttribute{Computed: true, MarkdownDescription: "Server ID or IP address."},
-					"port":      schema.Int64Attribute{Computed: true, MarkdownDescription: "Port (null = listener default)."},
-					"weight":    schema.Int64Attribute{Computed: true, MarkdownDescription: "Weight."},
+					"id":              schema.StringAttribute{Computed: true, MarkdownDescription: "`<load_balancer_id>/<target_id>`."},
+					"target_id":       schema.Int64Attribute{Computed: true, MarkdownDescription: "Target ID."},
+					"type":            schema.StringAttribute{Computed: true, MarkdownDescription: "`server` or `ip`."},
+					"target":          schema.StringAttribute{Computed: true, MarkdownDescription: "Server ID or IP address."},
+					"port":            schema.Int64Attribute{Computed: true, MarkdownDescription: "Port (null = listener default)."},
+					"weight":          schema.Int64Attribute{Computed: true, MarkdownDescription: "Weight."},
+					"target_group_id": schema.StringAttribute{Computed: true, MarkdownDescription: "Target group of the target (null before version 1.22.0 of the Tres API)."},
 				}},
 			},
 			"certificates": schema.ListNestedAttribute{
@@ -112,6 +125,34 @@ func (d *loadBalancerDataSource) Schema(_ context.Context, _ datasource.SchemaRe
 					"name":           schema.StringAttribute{Computed: true, MarkdownDescription: "Display name."},
 					"domains":        schema.ListAttribute{Computed: true, ElementType: types.StringType, MarkdownDescription: "Domains covered."},
 					"expires_at":     schema.StringAttribute{Computed: true, MarkdownDescription: "Expiry timestamp."},
+				}},
+			},
+			"default_target_group_id": schema.StringAttribute{Computed: true, MarkdownDescription: "ID of the default target group (null before version 1.22.0 of the Tres API)."},
+			"target_groups": schema.ListNestedAttribute{
+				Computed:            true,
+				MarkdownDescription: "Target groups, the default group included. `id` is the `terraform import` ID of `tres_load_balancer_target_group`.",
+				NestedObject: schema.NestedAttributeObject{Attributes: map[string]schema.Attribute{
+					"id":              schema.StringAttribute{Computed: true, MarkdownDescription: "`<load_balancer_id>/<target_group_id>`."},
+					"target_group_id": schema.StringAttribute{Computed: true, MarkdownDescription: "Target group ID (uuid)."},
+					"name":            schema.StringAttribute{Computed: true, MarkdownDescription: "Name."},
+					"is_default":      schema.BoolAttribute{Computed: true, MarkdownDescription: "`true` for the default group."},
+					"port":            schema.Int64Attribute{Computed: true, MarkdownDescription: "Port on the group's targets (null = the listener's target port)."},
+					"health_mode":     schema.StringAttribute{Computed: true, MarkdownDescription: "`inherit`, `tcp`, `http` or `none`."},
+					"health_path":     schema.StringAttribute{Computed: true, MarkdownDescription: "Path of the HTTP health check."},
+					"health_expect":   schema.StringAttribute{Computed: true, MarkdownDescription: "Accepted status codes of the HTTP health check (null = 2xx or 3xx)."},
+				}},
+			},
+			"rules": schema.ListNestedAttribute{
+				Computed:            true,
+				MarkdownDescription: "Rules of all listeners, in priority order per listener. `id` is the `terraform import` ID of `tres_load_balancer_rule`.",
+				NestedObject: schema.NestedAttributeObject{Attributes: map[string]schema.Attribute{
+					"id":              schema.StringAttribute{Computed: true, MarkdownDescription: "`<load_balancer_id>/<rule_id>`."},
+					"rule_id":         schema.StringAttribute{Computed: true, MarkdownDescription: "Rule ID (uuid)."},
+					"listener_id":     schema.Int64Attribute{Computed: true, MarkdownDescription: "Listener ID."},
+					"priority":        schema.Int64Attribute{Computed: true, MarkdownDescription: "Priority (lowest first)."},
+					"host":            schema.StringAttribute{Computed: true, MarkdownDescription: "Domain (null = any)."},
+					"path":            schema.StringAttribute{Computed: true, MarkdownDescription: "Path prefix (null = any)."},
+					"target_group_id": schema.StringAttribute{Computed: true, MarkdownDescription: "Target group that gets the matching traffic."},
 				}},
 			},
 		},
@@ -157,6 +198,11 @@ func (d *loadBalancerDataSource) Read(ctx context.Context, req datasource.ReadRe
 	resp.Diagnostics.Append(diags...)
 	cfg.Certificates, diags = lbCertificatesValue(ctx, lb)
 	resp.Diagnostics.Append(diags...)
+	cfg.DefaultGroup = stringOrNull(lb.defaultTargetGroupID())
+	cfg.TargetGroups, diags = lbTargetGroupsValue(lb)
+	resp.Diagnostics.Append(diags...)
+	cfg.Rules, diags = lbRulesValue(lb)
+	resp.Diagnostics.Append(diags...)
 	if resp.Diagnostics.HasError() {
 		return
 	}
@@ -168,15 +214,16 @@ func lbListenersValue(lb loadBalancerAPI) (types.List, diag.Diagnostics) {
 	items := make([]attr.Value, 0, len(lb.Listeners))
 	for _, l := range lb.Listeners {
 		obj, d := types.ObjectValue(lbListenerObjType.AttrTypes, map[string]attr.Value{
-			"id":             types.StringValue(joinID(lb.ID, i64(l.ID))),
-			"listener_id":    types.Int64Value(l.ID),
-			"protocol":       types.StringValue(l.Protocol),
-			"port":           types.Int64Value(l.Port),
-			"target_port":    int64PtrValue(l.TargetPort),
-			"certificate_id": stringOrNull(l.TLSCertificate),
-			"redirect_https": types.BoolValue(l.RedirectHTTPS),
-			"sticky":         types.BoolValue(l.Sticky),
-			"health_check":   types.StringValue(l.HealthCheck),
+			"id":              types.StringValue(joinID(lb.ID, i64(l.ID))),
+			"listener_id":     types.Int64Value(l.ID),
+			"protocol":        types.StringValue(l.Protocol),
+			"port":            types.Int64Value(l.Port),
+			"target_port":     int64PtrValue(l.TargetPort),
+			"certificate_id":  stringOrNull(l.TLSCertificate),
+			"redirect_https":  types.BoolValue(l.RedirectHTTPS),
+			"sticky":          types.BoolValue(l.Sticky),
+			"health_check":    types.StringValue(l.HealthCheck),
+			"target_group_id": stringOrNull(l.TargetGroupID),
 		})
 		diags.Append(d...)
 		items = append(items, obj)
@@ -191,12 +238,13 @@ func lbTargetsValue(lb loadBalancerAPI) (types.List, diag.Diagnostics) {
 	items := make([]attr.Value, 0, len(lb.Targets))
 	for _, t := range lb.Targets {
 		obj, d := types.ObjectValue(lbTargetObjType.AttrTypes, map[string]attr.Value{
-			"id":        types.StringValue(joinID(lb.ID, i64(t.ID))),
-			"target_id": types.Int64Value(t.ID),
-			"type":      types.StringValue(t.Type),
-			"target":    types.StringValue(t.Target),
-			"port":      int64PtrValue(t.Port),
-			"weight":    types.Int64Value(t.Weight),
+			"id":              types.StringValue(joinID(lb.ID, i64(t.ID))),
+			"target_id":       types.Int64Value(t.ID),
+			"type":            types.StringValue(t.Type),
+			"target":          types.StringValue(t.Target),
+			"port":            int64PtrValue(t.Port),
+			"weight":          types.Int64Value(t.Weight),
+			"target_group_id": stringOrNull(t.TargetGroupID),
 		})
 		diags.Append(d...)
 		items = append(items, obj)
@@ -231,6 +279,59 @@ func lbCertificatesValue(ctx context.Context, lb loadBalancerAPI) (types.List, d
 	return list, diags
 }
 
+func lbTargetGroupsValue(lb loadBalancerAPI) (types.List, diag.Diagnostics) {
+	var diags diag.Diagnostics
+	items := make([]attr.Value, 0, len(lb.TargetGroups))
+	for _, g := range lb.TargetGroups {
+		mode := g.HealthMode
+		if mode == "" {
+			mode = "inherit"
+		}
+		obj, d := types.ObjectValue(lbTargetGroupObjType.AttrTypes, map[string]attr.Value{
+			"id":              types.StringValue(joinID(lb.ID, g.ID)),
+			"target_group_id": types.StringValue(g.ID),
+			"name":            types.StringValue(g.Name),
+			"is_default":      types.BoolValue(g.IsDefault),
+			"port":            int64PtrValue(g.Port),
+			"health_mode":     types.StringValue(mode),
+			"health_path":     stringPtrOrNull(g.HealthPath),
+			"health_expect":   stringPtrOrNull(g.HealthExpect),
+		})
+		diags.Append(d...)
+		items = append(items, obj)
+	}
+	list, d := types.ListValue(lbTargetGroupObjType, items)
+	diags.Append(d...)
+	return list, diags
+}
+
+func lbRulesValue(lb loadBalancerAPI) (types.List, diag.Diagnostics) {
+	var diags diag.Diagnostics
+	items := []attr.Value{}
+	for _, l := range lb.Listeners {
+		for _, r := range l.Rules {
+			listenerID := r.ListenerID
+			if listenerID == 0 {
+				listenerID = l.ID
+			}
+			obj, d := types.ObjectValue(lbRuleObjType.AttrTypes, map[string]attr.Value{
+				"id":              types.StringValue(joinID(lb.ID, r.ID)),
+				"rule_id":         types.StringValue(r.ID),
+				"listener_id":     types.Int64Value(listenerID),
+				"priority":        types.Int64Value(r.Priority),
+				"host":            stringPtrOrNull(r.Host),
+				"path":            stringPtrOrNull(r.Path),
+				"target_group_id": stringOrNull(r.TargetGroupID),
+			})
+			diags.Append(d...)
+			items = append(items, obj)
+		}
+	}
+	list, d := types.ListValue(lbRuleObjType, items)
+	diags.Append(d...)
+	return list, diags
+}
+
 // ---------------------------------------------------------------------------------------------
 // data "tres_load_balancer_type"
 // ---------------------------------------------------------------------------------------------
@@ -250,6 +351,8 @@ type loadBalancerTypeModel struct {
 	TrafficTb      types.Float64 `tfsdk:"traffic_tb"`
 	MonthlyPrice   types.Float64 `tfsdk:"monthly_price"`
 	Currency       types.String  `tfsdk:"currency"`
+	MaxRules       types.Int64   `tfsdk:"max_rules"`
+	MaxCerts       types.Int64   `tfsdk:"max_certificates"`
 }
 
 func (d *loadBalancerTypeDataSource) Metadata(_ context.Context, req datasource.MetadataRequest, resp *datasource.MetadataResponse) {
@@ -260,16 +363,18 @@ func (d *loadBalancerTypeDataSource) Schema(_ context.Context, _ datasource.Sche
 	resp.Schema = schema.Schema{
 		MarkdownDescription: "A load balancer plan - looked up by name, returns its limits and flat monthly price (for `tres_load_balancer.load_balancer_type`).",
 		Attributes: map[string]schema.Attribute{
-			"name":            schema.StringAttribute{Required: true, MarkdownDescription: "Plan name, e.g. `LB-1` (case-insensitive)."},
-			"id":              schema.Int64Attribute{Computed: true, MarkdownDescription: "Plan ID."},
-			"max_connections": schema.Int64Attribute{Computed: true, MarkdownDescription: "Maximum concurrent connections."},
-			"throughput_mbit": schema.Int64Attribute{Computed: true, MarkdownDescription: "Throughput (Mbit/s)."},
-			"max_targets":     schema.Int64Attribute{Computed: true, MarkdownDescription: "Maximum number of targets (0 = unlimited)."},
-			"vcpu":            schema.Int64Attribute{Computed: true, MarkdownDescription: "vCPUs."},
-			"ram_gb":          schema.Float64Attribute{Computed: true, MarkdownDescription: "Memory (GB)."},
-			"traffic_tb":      schema.Float64Attribute{Computed: true, MarkdownDescription: "Included traffic (TB per month)."},
-			"monthly_price":   schema.Float64Attribute{Computed: true, MarkdownDescription: "Flat monthly price."},
-			"currency":        schema.StringAttribute{Computed: true, MarkdownDescription: "Currency."},
+			"name":             schema.StringAttribute{Required: true, MarkdownDescription: "Plan name, e.g. `LB-1` (case-insensitive)."},
+			"id":               schema.Int64Attribute{Computed: true, MarkdownDescription: "Plan ID."},
+			"max_connections":  schema.Int64Attribute{Computed: true, MarkdownDescription: "Maximum concurrent connections."},
+			"throughput_mbit":  schema.Int64Attribute{Computed: true, MarkdownDescription: "Throughput (Mbit/s)."},
+			"max_targets":      schema.Int64Attribute{Computed: true, MarkdownDescription: "Maximum number of targets (0 = unlimited). From version 1.22.0 of the Tres API it counts distinct servers and IP addresses: the same server in several target groups, or on several ports, counts once."},
+			"vcpu":             schema.Int64Attribute{Computed: true, MarkdownDescription: "vCPUs."},
+			"ram_gb":           schema.Float64Attribute{Computed: true, MarkdownDescription: "Memory (GB)."},
+			"traffic_tb":       schema.Float64Attribute{Computed: true, MarkdownDescription: "Included traffic (TB per month)."},
+			"monthly_price":    schema.Float64Attribute{Computed: true, MarkdownDescription: "Flat monthly price."},
+			"currency":         schema.StringAttribute{Computed: true, MarkdownDescription: "Currency."},
+			"max_rules":        schema.Int64Attribute{Computed: true, MarkdownDescription: "Maximum number of listener rules per load balancer (0 = unlimited; null before version 1.22.0 of the Tres API)."},
+			"max_certificates": schema.Int64Attribute{Computed: true, MarkdownDescription: "Maximum number of TLS certificates per load balancer (0 = unlimited; null before version 1.22.0 of the Tres API)."},
 		},
 	}
 }
@@ -301,6 +406,8 @@ func (d *loadBalancerTypeDataSource) Read(ctx context.Context, req datasource.Re
 	cfg.TrafficTb = types.Float64Value(t.TrafficTb)
 	cfg.MonthlyPrice = types.Float64Value(t.MonthlyPrice)
 	cfg.Currency = types.StringValue(t.Currency)
+	cfg.MaxRules = int64PtrValue(t.MaxRules)
+	cfg.MaxCerts = int64PtrValue(t.MaxCertificates)
 	resp.Diagnostics.Append(resp.State.Set(ctx, cfg)...)
 }
 

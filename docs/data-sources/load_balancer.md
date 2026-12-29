@@ -3,12 +3,12 @@
 page_title: "tres_load_balancer Data Source - terraform-provider-tres"
 subcategory: ""
 description: |-
-  Reads an existing load balancer by its ID, with its listeners, targets and certificates - to reference one, or to find the IDs for terraform import of its sub-resources.
+  Reads an existing load balancer by its ID, with its listeners, targets, certificates, target groups and rules - to reference one, or to find the IDs for terraform import of its sub-resources.
 ---
 
 # tres_load_balancer (Data Source)
 
-Reads an existing **load balancer** by its ID, with its listeners, targets and certificates - to reference one, or to find the IDs for `terraform import` of its sub-resources.
+Reads an existing **load balancer** by its ID, with its listeners, targets, certificates, target groups and rules - to reference one, or to find the IDs for `terraform import` of its sub-resources.
 
 ## Example Usage
 
@@ -36,6 +36,7 @@ output "listener_ids" {
 - `certificates` (Attributes List) TLS certificates. `id` is the `terraform import` ID of `tres_load_balancer_certificate`. (see [below for nested schema](#nestedatt--certificates))
 - `created` (String) Creation timestamp.
 - `currency` (String) Currency.
+- `default_target_group_id` (String) ID of the default target group (null before version 1.22.0 of the Tres API).
 - `firewall_id` (String) ID of the firewall that decides who may reach the listener ports (null = the listener ports are open to everyone).
 - `ipv4_address` (String) Public IPv4 address.
 - `ipv6_address` (String) Public IPv6 address.
@@ -45,7 +46,9 @@ output "listener_ids" {
 - `name` (String) Display name.
 - `project_id` (Number) Project ID.
 - `region` (String) Region.
+- `rules` (Attributes List) Rules of all listeners, in priority order per listener. `id` is the `terraform import` ID of `tres_load_balancer_rule`. (see [below for nested schema](#nestedatt--rules))
 - `status` (String) Status.
+- `target_groups` (Attributes List) Target groups, the default group included. `id` is the `terraform import` ID of `tres_load_balancer_target_group`. (see [below for nested schema](#nestedatt--target_groups))
 - `targets` (Attributes List) Targets. `id` is the `terraform import` ID of `tres_load_balancer_target`. (see [below for nested schema](#nestedatt--targets))
 - `traffic_tb` (Number) Included traffic (TB per month).
 
@@ -74,7 +77,37 @@ Read-Only:
 - `protocol` (String) `tcp`, `http` or `https`.
 - `redirect_https` (Boolean) HTTP → HTTPS redirect.
 - `sticky` (Boolean) Cookie stickiness.
+- `target_group_id` (String) Target group that gets the traffic no rule matches (null before version 1.22.0 of the Tres API).
 - `target_port` (Number) Port on the targets (null = same as `port`).
+
+
+<a id="nestedatt--rules"></a>
+### Nested Schema for `rules`
+
+Read-Only:
+
+- `host` (String) Domain (null = any).
+- `id` (String) `<load_balancer_id>/<rule_id>`.
+- `listener_id` (Number) Listener ID.
+- `path` (String) Path prefix (null = any).
+- `priority` (Number) Priority (lowest first).
+- `rule_id` (String) Rule ID (uuid).
+- `target_group_id` (String) Target group that gets the matching traffic.
+
+
+<a id="nestedatt--target_groups"></a>
+### Nested Schema for `target_groups`
+
+Read-Only:
+
+- `health_expect` (String) Accepted status codes of the HTTP health check (null = 2xx or 3xx).
+- `health_mode` (String) `inherit`, `tcp`, `http` or `none`.
+- `health_path` (String) Path of the HTTP health check.
+- `id` (String) `<load_balancer_id>/<target_group_id>`.
+- `is_default` (Boolean) `true` for the default group.
+- `name` (String) Name.
+- `port` (Number) Port on the group's targets (null = the listener's target port).
+- `target_group_id` (String) Target group ID (uuid).
 
 
 <a id="nestedatt--targets"></a>
@@ -85,6 +118,7 @@ Read-Only:
 - `id` (String) `<load_balancer_id>/<target_id>`.
 - `port` (Number) Port (null = listener default).
 - `target` (String) Server ID or IP address.
+- `target_group_id` (String) Target group of the target (null before version 1.22.0 of the Tres API).
 - `target_id` (Number) Target ID.
 - `type` (String) `server` or `ip`.
 - `weight` (Number) Weight.

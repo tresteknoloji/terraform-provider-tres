@@ -1,5 +1,59 @@
 # Changelog
 
+## 0.14.0 (2026-12-29)
+
+Needs version 1.22.0 of the Tres API for the new resources and arguments. Existing configurations keep
+working unchanged: without `target_group_id`, listeners, targets and rules use the load balancer's
+default target group, which is what every listener used before.
+
+### New
+
+- **`tres_load_balancer_target_group`:** a set of targets with its own `port` and health check
+  (`health_mode` = `inherit`, `tcp`, `http` or `none`; `health_path`, `health_expect`). One load
+  balancer can now serve several services: one listener per service port, each with its own servers,
+  or several domains on the same port with different backends. All arguments except
+  `load_balancer_id` change in place. The default group can be imported to manage its settings; it is
+  never deleted.
+- **`tres_load_balancer_rule`:** sends the traffic for a domain (`host`, exact or `*.example.com`)
+  and / or a path prefix (`path`) on a listener to another target group. On `http` and `https`
+  listeners it matches the `Host` header and the path, and every certificate of the load balancer is
+  offered by SNI; on `tcp` listeners it matches the TLS SNI name and the traffic passes through
+  encrypted. Rules are checked in `priority` order. Everything except `listener_id` changes in place.
+- `target_group_id` on `tres_load_balancer_listener` (in place) and `tres_load_balancer_target`;
+  `listener_id` on `tres_load_balancer_listener` (for rules); `default_target_group_id` on
+  `tres_load_balancer`.
+- Data sources: `tres_load_balancer` lists `target_groups`, `rules`, `default_target_group_id` and
+  the `target_group_id` of listeners and targets; `tres_load_balancer_type` reports `max_rules` and
+  `max_certificates`.
+
+### Improved
+
+- **Listeners change in place:** `target_port`, `redirect_https` and `sticky` no longer replace the
+  listener, so traffic on its port does not pause. Changing the protocol, the port or the certificate
+  still replaces it.
+- Clear messages for the new API answers: a target already in the group on the same port, a group
+  name that is taken, a group that is still in use, a path on a `tcp` listener, a duplicate rule and
+  the plan's rule limit.
+- The plan's target limit (`max_targets`) now counts distinct servers and IP addresses: the same
+  server in several groups or on several ports counts once.
+- With version 1.22.0 of the Tres API, a load balancer created with `firewall_id` and no listeners
+  becomes `active` within minutes; before, `apply` could wait until its timeout.
+
+### Fixed
+
+- **`tres_firewall`:** a rule without `priority` was sent with priority 0, which the API rejects
+  (`rules.0.priority` must be at least 1), so a firewall like the one in the documentation could not
+  be created. The priority of such rules is now left to the API: 10, 20, 30, … by position.
+
+### Notes
+
+- Removing a target group and pointing its listeners or rules elsewhere in the same apply needs
+  `lifecycle { create_before_destroy = true }` on the group (Terraform deletes a removed object before
+  it updates the objects that referred to it); otherwise apply in two steps. The error message says
+  so.
+- A rule's `host` must be written in lower case without a trailing dot, the form the API stores;
+  other spellings are rejected at plan time with the corrected value.
+
 ## 0.13.0 (2026-12-26)
 
 Works best with version 1.18.0 of the Tres API. With older API versions nothing changes.
