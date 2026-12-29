@@ -38,6 +38,7 @@ resource "tres_server" "web" {
   server_type = "TRS-1"        # plan name         (GET /api/v1/server-types)
   ssh_keys    = [tres_ssh_key.default.id]
   ipv4        = true
+  ipv6        = true # IPv6 is off unless set (the panel turns it on by default)
   project_id  = data.tres_project.web.id
   firewall_id = tres_firewall.web.id # optional - changed in place; "" removes the firewall
 
@@ -68,12 +69,16 @@ resource "tres_server" "worker" {
   vcpu     = 4
   ram_gb   = 16
   disk_gb  = 200
+  ipv6     = true
   ssh_keys = [tres_ssh_key.default.id]
 }
 
 # `name`, `server_type`, the custom size (`vcpu`, `ram_gb`, `disk_gb`) and `firewall_id` are updated
 # in place (rename / resize / firewall change) - the server is not recreated. Disks only grow: a
 # smaller disk is rejected at plan time. Every other argument forces a new server.
+# `ipv4` / `ipv6` choose the server's public addresses at creation. IPv6 is off unless `ipv6 = true` (the
+# panel turns it on by default). Changing either recreates the server; to turn IPv6 on in a configuration
+# that already has servers, `lifecycle { ignore_changes = [ipv6] }` keeps those servers (without IPv6).
 # `user_data` (cloud-init) runs only when the server is created: changing it recreates the server, while
 # removing it - or adding it to an existing server - changes nothing on the server. Keep a server when
 # its user data changes with `lifecycle { ignore_changes = [user_data] }`. Up to 256 KB: a #cloud-config
@@ -88,6 +93,10 @@ resource "tres_server" "worker" {
 
 output "web_ipv4" {
   value = tres_server.web.ipv4_address
+}
+
+output "web_ipv6" {
+  value = tres_server.web.ipv6_address
 }
 ```
 
@@ -109,7 +118,7 @@ output "web_ipv4" {
 - `firewall_id` (String) The firewall of the server. Set it to a `tres_firewall` ID (`tres_firewall.<name>.id`) to apply that firewall - right after the server is created, or **in place** later (the server is not recreated). Set it to `""` to remove the firewall (one assigned outside Terraform afterwards then shows up as a change). **Left out**, Terraform does not manage the firewall: whatever is applied - e.g. assigned in the panel - stays as it is and is only reported here (`""` = none); a server Terraform creates (or recreates) then starts without one. On a server, traffic that matches no rule is allowed - see `tres_firewall`.
 - `ip_source` (String) Where the server's IP addresses come from, at creation: `byoip` (the default - the account's own IP block (BYOIP), not billed, first; the Tres pool, billed, when the account has no block or the block is full) or `shared` (always the Tres pool, billed - even when the account has a BYOIP block). Left out, the default applies. The API does not return it - it is kept in the Terraform state only; the addresses the server got are in `ipv4_address` / `ipv6_address`. Changing a set value **forces a new server** (with new IP addresses). Removing it, or adding it to an existing or imported server, is only recorded - the server keeps its addresses (a warning says so).
 - `ipv4` (Boolean) Attach a primary IPv4 address (default `true`). Changing it **forces a new server**.
-- `ipv6` (Boolean) Attach an IPv6 address (default `false`). Changing it **forces a new server**.
+- `ipv6` (Boolean) Attach an IPv6 address (default `false`). Unlike the panel, which turns IPv6 on by default, Terraform and the API add IPv6 only with `ipv6 = true` - set it for a dual-stack server. Changing it **forces a new server**; to turn it on in a configuration that already has servers, `lifecycle { ignore_changes = [ipv6] }` keeps those servers (without IPv6).
 - `password` (String, Sensitive) Root password (generated if empty). Changing it **forces a new server**.
 - `project_id` (Number) Project ID (integer - see the `tres_project` data source to look one up by name or by the uuid shown in the panel). Defaults to the account's default project; the project actually used is always reported here. A resource cannot be moved between projects: changing a configured value forces a new resource.
 - `ram_gb` (Number) Custom size: memory in whole GB (1-256). **Mutable** (in-place resize). With `server_type` it is read from the plan.

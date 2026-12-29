@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.14.1 (2026-12-29)
+
+### Documentation
+
+- `tres_server`: the `ipv6` description and the examples now say that IPv6 is off by default
+  (`false`) in Terraform and the API, unlike the panel, which creates servers with IPv4 + IPv6. The
+  examples set `ipv6 = true`. Changing `ipv6` still recreates a server; to turn it on in a
+  configuration that already has servers, `lifecycle { ignore_changes = [ipv6] }` keeps them. No
+  change in behavior; existing configurations and state are unaffected.
+
 ## 0.14.0 (2026-12-29)
 
 Needs version 1.22.0 of the Tres API for the new resources and arguments. Existing configurations keep

@@ -23,6 +23,7 @@ resource "tres_server" "web" {
   server_type = "TRS-1"        # plan name         (GET /api/v1/server-types)
   ssh_keys    = [tres_ssh_key.default.id]
   ipv4        = true
+  ipv6        = true # IPv6 is off unless set (the panel turns it on by default)
   project_id  = data.tres_project.web.id
   firewall_id = tres_firewall.web.id # optional - changed in place; "" removes the firewall
 
@@ -53,12 +54,16 @@ resource "tres_server" "worker" {
   vcpu     = 4
   ram_gb   = 16
   disk_gb  = 200
+  ipv6     = true
   ssh_keys = [tres_ssh_key.default.id]
 }
 
 # `name`, `server_type`, the custom size (`vcpu`, `ram_gb`, `disk_gb`) and `firewall_id` are updated
 # in place (rename / resize / firewall change) - the server is not recreated. Disks only grow: a
 # smaller disk is rejected at plan time. Every other argument forces a new server.
+# `ipv4` / `ipv6` choose the server's public addresses at creation. IPv6 is off unless `ipv6 = true` (the
+# panel turns it on by default). Changing either recreates the server; to turn IPv6 on in a configuration
+# that already has servers, `lifecycle { ignore_changes = [ipv6] }` keeps those servers (without IPv6).
 # `user_data` (cloud-init) runs only when the server is created: changing it recreates the server, while
 # removing it - or adding it to an existing server - changes nothing on the server. Keep a server when
 # its user data changes with `lifecycle { ignore_changes = [user_data] }`. Up to 256 KB: a #cloud-config
@@ -73,4 +78,8 @@ resource "tres_server" "worker" {
 
 output "web_ipv4" {
   value = tres_server.web.ipv4_address
+}
+
+output "web_ipv6" {
+  value = tres_server.web.ipv6_address
 }

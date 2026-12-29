@@ -29,6 +29,7 @@ resource "tres_server" "web" {
   server_type = "TRS-1"        # plan name (GET /api/v1/server-types)
   ssh_keys    = [tres_ssh_key.default.id]
   ipv4        = true
+  ipv6        = true # IPv6 is off unless set (the panel turns it on by default)
   project_id  = data.tres_project.app.id
   firewall_id = tres_firewall.web.id # changed in place; "" removes it; left out = not managed
 
@@ -47,6 +48,7 @@ resource "tres_server" "db" {
   vcpu       = 4
   ram_gb     = 16
   disk_gb    = 100
+  ipv6       = true
   ssh_keys   = [tres_ssh_key.default.id]
   project_id = data.tres_project.app.id
 }

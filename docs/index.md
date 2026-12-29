@@ -80,7 +80,8 @@ recreate the resource. `terraform plan` always tells you which: in place (`~`) o
 | `tres_server.name` | In place - renames the server |
 | `tres_server.firewall_id` | In place - a firewall ID applies it, `""` removes it; left out, the firewall is not managed (one assigned in the panel stays) |
 | `tres_server.server_type`, or the custom size `vcpu` / `ram_gb` / `disk_gb` | In place - resizes the server; the disk only grows (a smaller disk is rejected at plan time) |
-| `tres_server.location`, `image`, `ssh_keys`, `password`, `ipv4`, `ipv6` | Forces a new server |
+| `tres_server.location`, `image`, `ssh_keys`, `password`, `ipv4` | Forces a new server |
+| `tres_server.ipv6` | Forces a new server - IPv6 is off unless `ipv6 = true` (the panel turns it on by default); to turn it on in a configuration that already has servers, `lifecycle { ignore_changes = [ipv6] }` keeps them (without IPv6) |
 | `tres_server.user_data` | Forces a new server - cloud-init runs only at creation; removing it, or adding it to an existing or imported server, is only recorded |
 | `tres_server.ip_source` | Forces a new server - the IP source applies only at creation; removing it, or adding it to an existing or imported server, is only recorded |
 | `tres_volume.size_gb` | In place - grows only |

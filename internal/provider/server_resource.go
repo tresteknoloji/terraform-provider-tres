@@ -187,8 +187,9 @@ func (r *serverResource) Schema(_ context.Context, _ resource.SchemaRequest, res
 			},
 			"ipv6": schema.BoolAttribute{
 				Optional: true, Computed: true, Default: booldefault.StaticBool(false),
-				MarkdownDescription: "Attach an IPv6 address (default `false`). Changing it **forces a new server**.",
-				PlanModifiers:       []planmodifier.Bool{replaceUnlessImportedBool{}},
+				MarkdownDescription: "Attach an IPv6 address (default `false`). Unlike the panel, which turns IPv6 on by default, Terraform and the API add IPv6 only with `ipv6 = true` - set it for a dual-stack server. " +
+					"Changing it **forces a new server**; to turn it on in a configuration that already has servers, `lifecycle { ignore_changes = [ipv6] }` keeps those servers (without IPv6).",
+				PlanModifiers: []planmodifier.Bool{replaceUnlessImportedBool{}},
 			},
 			"password": schema.StringAttribute{
 				Optional: true, Sensitive: true,

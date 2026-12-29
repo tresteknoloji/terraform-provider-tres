@@ -59,6 +59,7 @@ resource "tres_server" "web" {
   location    = "tr-ist-1"      # region name/slug - not an id
   image       = "ubuntu-24.04"  # OS slug
   server_type = "TRS-1"         # plan name - not an id
+  ipv6        = true            # IPv6 is off unless set (the panel turns it on by default)
   ssh_keys    = [tres_ssh_key.default.id]
 }
 ```
@@ -76,6 +77,7 @@ resource "tres_server" "web" {
 | `tres_server.server_type` or `vcpu` / `ram_gb` / `disk_gb` | In place - resizes (the disk only grows; a smaller disk fails at plan time) |
 | `tres_server.user_data` | Forces replacement - cloud-init runs only at creation; removing it, or adding it to an existing or imported server, is only recorded |
 | `tres_server.ip_source` | Forces replacement - the IP source applies only at creation; removing it, or adding it to an existing or imported server, is only recorded |
+| `tres_server.ipv6` | Forces replacement - IPv6 is off unless `ipv6 = true` (the panel turns it on by default); to turn it on in a configuration that already has servers, `lifecycle { ignore_changes = [ipv6] }` keeps them (without IPv6) |
 | every other `tres_server` argument | Forces replacement |
 | `tres_volume.size_gb` | In place - grows only |
 | `tres_load_balancer.name` / `firewall_id` | In place (`firewall_id` as on a server) |
