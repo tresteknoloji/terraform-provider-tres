@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.14.2 (2027-01-01)
+
+### Documentation
+
+- `tres_database` and `tres_database_plan`: managed MongoDB is no longer offered, so it is removed
+  from the descriptions and the `engine` values. MariaDB, which was already available, is now listed:
+  `mysql`, `mariadb`, `postgres`, `valkey`. No change in behavior; existing configurations and state
+  are unaffected.
+
 ## 0.14.1 (2026-12-29)
 
 ### Documentation

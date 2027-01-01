@@ -30,7 +30,7 @@ output "mysql_plan_id" {
 
 ### Required
 
-- `engine` (String) `mysql` | `postgres` | `valkey` | `mongodb`
+- `engine` (String) `mysql` | `mariadb` | `postgres` | `valkey`
 - `ram_gb` (Number) Memory (GB) - selects the size (e.g. `1`, `4`, `8`).
 
 ### Optional

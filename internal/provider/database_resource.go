@@ -92,7 +92,7 @@ func (r *databaseResource) Schema(_ context.Context, _ resource.SchemaRequest, r
 	// UseStateForUnknown FIRST: an unconfigured computed value must not read as "changed" (→ replace) on an unrelated update.
 	repStr := []planmodifier.String{stringplanmodifier.UseStateForUnknown(), stringplanmodifier.RequiresReplace()}
 	resp.Schema = schema.Schema{
-		MarkdownDescription: "A managed database (DBaaS): MySQL, PostgreSQL, Valkey, or MongoDB. The engine and version are determined by `plan_id` (GET `/database-types`). Access is closed by default - use `allowed_ips` to connect.",
+		MarkdownDescription: "A managed database (DBaaS): MySQL, MariaDB, PostgreSQL or Valkey. The engine and version are determined by `plan_id` (GET `/database-types`). Access is closed by default - use `allowed_ips` to connect.",
 		Attributes: map[string]schema.Attribute{
 			"id": schema.StringAttribute{Computed: true, PlanModifiers: []planmodifier.String{stringplanmodifier.UseStateForUnknown()}},
 			"plan_id": schema.Int64Attribute{
@@ -126,7 +126,7 @@ func (r *databaseResource) Schema(_ context.Context, _ resource.SchemaRequest, r
 				MarkdownDescription: "Set of IP/CIDR ranges allowed to connect (firewall). Not managed if omitted.",
 				PlanModifiers:       []planmodifier.Set{setplanmodifier.UseStateForUnknown()},
 			},
-			"engine":        schema.StringAttribute{Computed: true, MarkdownDescription: "`mysql` | `postgres` | `valkey` | `mongodb`"},
+			"engine":        schema.StringAttribute{Computed: true, MarkdownDescription: "`mysql` | `mariadb` | `postgres` | `valkey`"},
 			"version":       schema.StringAttribute{Computed: true},
 			"status":        schema.StringAttribute{Computed: true},
 			"vcpu":          schema.Int64Attribute{Computed: true},

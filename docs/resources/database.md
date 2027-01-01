@@ -3,12 +3,12 @@
 page_title: "tres_database Resource - terraform-provider-tres"
 subcategory: ""
 description: |-
-  A managed database (DBaaS): MySQL, PostgreSQL, Valkey, or MongoDB. The engine and version are determined by plan_id (GET /database-types). Access is closed by default - use allowed_ips to connect.
+  A managed database (DBaaS): MySQL, MariaDB, PostgreSQL or Valkey. The engine and version are determined by plan_id (GET /database-types). Access is closed by default - use allowed_ips to connect.
 ---
 
 # tres_database (Resource)
 
-A managed database (DBaaS): MySQL, PostgreSQL, Valkey, or MongoDB. The engine and version are determined by `plan_id` (GET `/database-types`). Access is closed by default - use `allowed_ips` to connect.
+A managed database (DBaaS): MySQL, MariaDB, PostgreSQL or Valkey. The engine and version are determined by `plan_id` (GET `/database-types`). Access is closed by default - use `allowed_ips` to connect.
 
 ## Example Usage
 
@@ -64,7 +64,7 @@ output "database_uri" {
 
 - `created` (String)
 - `currency` (String)
-- `engine` (String) `mysql` | `postgres` | `valkey` | `mongodb`
+- `engine` (String) `mysql` | `mariadb` | `postgres` | `valkey`
 - `host` (String) Connection host (IP).
 - `id` (String) The ID of this resource.
 - `monthly_price` (Number)

@@ -53,7 +53,7 @@ func (d *databasePlanDataSource) Schema(_ context.Context, _ datasource.SchemaRe
 	resp.Schema = schema.Schema{
 		MarkdownDescription: "A managed database plan - looked up by engine + version + size (`ram_gb`), returns `plan_id` and specs (for `tres_database.plan_id`). If no version is given, the newest is selected.",
 		Attributes: map[string]schema.Attribute{
-			"engine":             schema.StringAttribute{Required: true, MarkdownDescription: "`mysql` | `postgres` | `valkey` | `mongodb`"},
+			"engine":             schema.StringAttribute{Required: true, MarkdownDescription: "`mysql` | `mariadb` | `postgres` | `valkey`"},
 			"version":            schema.StringAttribute{Optional: true, Computed: true, MarkdownDescription: "Engine version (e.g. `8.4`). If omitted, the newest version is selected; the resolved version is returned."},
 			"ram_gb":             schema.Float64Attribute{Required: true, MarkdownDescription: "Memory (GB) - selects the size (e.g. `1`, `4`, `8`)."},
 			"id":                 schema.Int64Attribute{Computed: true, MarkdownDescription: "`plan_id` - assign to `tres_database.plan_id`."},

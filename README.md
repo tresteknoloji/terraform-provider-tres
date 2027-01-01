@@ -25,7 +25,7 @@ API (`/api/v1`, Bearer token).
 | resource | `tres_snapshot` | Server snapshot |
 | resource | `tres_network` | Private network (VPC / VXLAN) |
 | resource | `tres_network_attachment` | Attaches a server to a private network (private IP - automatic or fixed) |
-| resource | `tres_database` | Managed database - MySQL / PostgreSQL / Valkey / MongoDB (create/resize/backup/firewall/delete) |
+| resource | `tres_database` | Managed database - MySQL / MariaDB / PostgreSQL / Valkey (create/resize/backup/firewall/delete) |
 | resource | `tres_kubernetes` | Managed Kubernetes cluster (scale / autoscale in place, kubeconfig output) |
 | resource | `tres_bucket` | S3-compatible object-storage bucket (name/public/quota; returns `endpoint`+`region`) |
 | resource | `tres_object_storage_key` | S3 access key (`access_key`+`secret_key`+`endpoint`+`region`) |
